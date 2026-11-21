@@ -30,7 +30,7 @@ flowchart LR
         db[("Postgres + pgvector<br/>text-embedding-v4 (1024-dim)")]
     end
     subgraph QUERY["Query"]
-        sql["SQL analytics<br/>(skill freq, salary)"]
+        sql["SQL analytics<br/>canned queries + guarded text-to-SQL<br/>(AST whitelist, read-only role)"]
         vec["Hybrid search<br/>(pgvector + tsvector, RRF)"]
     end
     subgraph AGENT["Agent"]
@@ -70,11 +70,20 @@ live board.
 |---|---|---|
 | Extraction (40 gold-labeled postings) | micro accuracy, exact-match | 87.3% |
 | Grounding audit (12,598 values) | verbatim | 97% |
-| Agent (3 runs per question) | pass rate | 59/60 |
+| Agent, canned queries (3 runs per question) | pass rate | 92/102 |
+| Agent, 12-question spot under the one-sentence contract | pass rate | 11/12 |
+| Text-to-SQL, guarded free SELECT (oracle, 8 queries) | row-exact match | 6/8 |
 | Retrieval (12 labeled queries, hybrid RRF) | MRR | 1.00 |
 | Retrieval | precision@10 | 0.92 |
 | Retrieval, bge-m3 baseline | MRR / precision@10 | 0.96 / 0.73 |
-| Tests | unit / contract / serving / integration | 278 |
+| Tests | unit / contract / serving / integration | 313 |
+
+The full-suite agent number predates the one-sentence output contract (the
+six judge rows in that run were graded by a judge prompt whose citation rule
+wrongly failed quote-free aggregate answers — fixed since). The text-to-SQL
+mode is measured by its oracle and a 12-question spot (9/12, run-to-run
+variance dominates at one run); the canned named queries remain the default,
+text-to-SQL ships behind `AGENT_SQL_MODE=text`.
 
 ## Try it
 

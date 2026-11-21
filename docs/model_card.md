@@ -36,7 +36,8 @@
 | Grounding (12 598 значений) | дословно | 97% |
 | Retrieval (12 запросов) | MRR | 1,00 |
 | Retrieval | precision@10 | 0,92 |
-| Agent eval | pass rate | 98,3% |
+| Agent eval (именованные запросы, 3 прогона) | pass rate | 92/102 |
+| Text-to-SQL (оракул, 8 запросов) | точное совпадение строк | 6/8 |
 
 ## Considerations
 
