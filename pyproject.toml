@@ -21,6 +21,7 @@ dependencies = [
     "pydantic-ai>=2.24.0",
     "python-dotenv>=1.2.2",
     "requests>=2.34.2",
+    "sqlglot>=30.33.0",
     "uvicorn>=0.52.1",
 ]
 
