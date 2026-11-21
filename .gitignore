@@ -35,3 +35,6 @@ build/
 .vscode/
 .idea/
 Thumbs.db
+
+# Local runtime artifacts (query log, cron logs)
+logs/
