@@ -5,10 +5,51 @@ import pytest
 from dotenv import load_dotenv
 from pydantic_ai import Tool
 
-from techanizer.agent.tools import make_role_detail, make_sql_query, make_vector_search
+from techanizer.agent.tools import (
+    make_role_detail,
+    make_sql_query,
+    make_text_sql,
+    make_vector_search,
+)
 from techanizer.storage.embed import EMBED_DIM
 
 load_dotenv()
+
+
+def test_text_sql_schema_contract() -> None:
+    # No DB: proves the free-SELECT tool's schema (one string param) and the
+    # view documentation survive docstring resolution, and that the factory
+    # stays pure (a bare object AttributeErrors on any conn use).
+    fn = make_text_sql(object())
+    td = Tool(fn).tool_def
+
+    props = td.parameters_json_schema["properties"]
+    assert set(props) == {"query"}
+
+    desc = (td.description or "").lower()
+    for fact in ("v_roles", "v_role_skills", "monthly", "percentile_cont", "error"):
+        assert fact in desc
+
+
+def test_text_sql_runs_a_valid_query(eval_conn) -> None:
+    rows = make_text_sql(eval_conn)(
+        "SELECT skill, count(*) AS roles FROM v_role_skills "
+        "GROUP BY skill ORDER BY roles DESC, skill LIMIT 3"
+    )
+    assert rows
+    assert set(rows[0]) == {"skill", "roles"}
+
+
+def test_text_sql_returns_errors_as_data(eval_conn) -> None:
+    # A guard or database error is a row the model reads and rewrites against —
+    # never an exception that burns the tool call.
+    rows = make_text_sql(eval_conn)("SELECT bogus_column FROM v_roles")
+    assert len(rows) == 1 and "error" in rows[0]
+
+
+def test_text_sql_guard_blocks_raw_tables(eval_conn) -> None:
+    rows = make_text_sql(eval_conn)("SELECT company FROM raw_postings")
+    assert len(rows) == 1 and "error" in rows[0]
 
 
 # The tool wraps vector_search.run, which embeds the query over DashScope. The

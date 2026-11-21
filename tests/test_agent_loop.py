@@ -43,6 +43,25 @@ def test_build_agent_registers_three_tools() -> None:
     assert set(agent._function_toolset.tools) == {"sql_query", "vector_search", "role_detail"}
 
 
+def test_build_agent_text_sql_swaps_the_sql_tool() -> None:
+    # Same purity: no conn use at build time. text_sql swaps sql_query for the
+    # guarded free-SELECT tool; vector_search/role_detail stay.
+    agent = build_agent(conn=object(), text_sql=True)
+    assert set(agent._function_toolset.tools) == {"sql", "vector_search", "role_detail"}
+
+
+def test_text_sql_prompt_documents_views_and_honesty_rules() -> None:
+    from techanizer.agent.prompt import TEXT_SQL_SYSTEM_PROMPT
+
+    assert "v_roles" in TEXT_SQL_SYSTEM_PROMPT
+    assert "v_role_skills" in TEXT_SQL_SYSTEM_PROMPT
+    assert "percentile_cont" in TEXT_SQL_SYSTEM_PROMPT
+    assert "notes" in TEXT_SQL_SYSTEM_PROMPT
+    assert "refused=true" in TEXT_SQL_SYSTEM_PROMPT
+    # canned-only column layouts must not leak into the text prompt
+    assert "skill_frequency" not in TEXT_SQL_SYSTEM_PROMPT
+
+
 def test_build_prose_agent_is_offline_and_has_no_tools() -> None:
     # Both locales default to Qwen, resolved against the China endpoint with a
     # placeholder key, so this builds without ALIBABA_API_KEY (defer/no network).
@@ -93,16 +112,13 @@ def test_assemble_fills_placeholders_and_attaches_labels() -> None:
         ],
         facts=[Fact(key="top_skill_roles", value=1604)],
     )
-    prose = Prose(
-        headline="claude code leads with {top_skill_roles} roles.",
-        key_finding="claude code appears in {top_skill_roles} roles [1].",
-    )
+    prose = Prose(key_finding="claude code appears in {top_skill_roles} roles [1].")
 
     en = assemble(payload, prose, "en")
     ru = assemble(payload, prose, "ru")
 
-    assert en.headline == "claude code leads with 1,604 roles."
-    assert ru.headline == "claude code leads with 1 604 roles."
+    assert en.key_finding == "claude code appears in 1,604 roles [1]."
+    assert ru.key_finding == "claude code appears in 1 604 roles [1]."
     assert en.tables[0].title == "Most-common skills"
     assert ru.tables[0].title == "Самые частые навыки"
     assert en.tables[0].headers == []
@@ -110,17 +126,17 @@ def test_assemble_fills_placeholders_and_attaches_labels() -> None:
 
 
 def test_assemble_refusal_returns_localized_message() -> None:
-    # A refused payload has no prose to fill and no data to render: the headline
+    # A refused payload has no prose to fill and no data to render: key_finding
     # is the code-owned localized refusal, and the flag rides the wire so the
     # frontend/eval can tell a refusal from an empty answer.
     payload = Payload(refused=True)
-    prose = Prose(headline="ignored", key_finding="ignored")
+    prose = Prose(key_finding="ignored")
     en = assemble(payload, prose, "en")
     ru = assemble(payload, prose, "ru")
 
     assert en.refused is True and ru.refused is True
-    assert (en.headline, en.key_finding, en.tables, en.quotes) == (REFUSAL["en"], "", [], [])
-    assert (ru.headline, ru.key_finding, ru.tables, ru.quotes) == (REFUSAL["ru"], "", [], [])
+    assert (en.key_finding, en.tables, en.quotes) == (REFUSAL["en"], [], [])
+    assert (ru.key_finding, ru.tables, ru.quotes) == (REFUSAL["ru"], [], [])
 
 
 def test_compose_skips_prose_on_refusal() -> None:
@@ -132,7 +148,7 @@ def test_compose_skips_prose_on_refusal() -> None:
 
     answer = asyncio.run(compose(Payload(refused=True), "en", RaisingProse()))  # type: ignore[arg-type]
     assert answer.refused is True
-    assert answer.headline == REFUSAL["en"]
+    assert answer.key_finding == REFUSAL["en"]
 
 
 def test_fill_quote_details_attaches_link_and_description(monkeypatch) -> None:

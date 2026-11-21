@@ -15,7 +15,7 @@ from pydantic_ai import (
 from pydantic_ai.exceptions import UsageLimitExceeded
 from pydantic_ai.messages import ToolReturnPart
 
-from techanizer.agent.locale import Lang
+from techanizer.agent.locale import REFUSAL, Lang
 from techanizer.agent.schema import Answer, Payload, Prose, Quote, Table, TableSpec
 from techanizer.serving.api_key import ApiKey
 from techanizer.serving.app import app, create_app
@@ -38,16 +38,12 @@ _PAYLOAD = Payload(
     facts=[],
 )
 
-_PROSE = Prose(
-    headline="Agentic Engineer roles at We The Flywheel lean on claude code.",
-    key_finding="The strongest signal is claude code [1].",
-)
+_PROSE = Prose(key_finding="Agentic Engineer roles at We The Flywheel lean on claude code [1].")
 
 # The frame stream_answer ships after stage 2 + assemble: prose filled (nothing
 # to fill here — no facts), labels attached from the source.
 _EXPECTED_ANSWER = Answer(
-    headline="Agentic Engineer roles at We The Flywheel lean on claude code.",
-    key_finding="The strongest signal is claude code [1].",
+    key_finding="Agentic Engineer roles at We The Flywheel lean on claude code [1].",
     tables=[Table(kind="bars", title="Most-common skills", headers=[], rows=[["claude code", 30]])],
     quotes=[
         Quote(
@@ -151,10 +147,17 @@ def _frame_data(frame: str) -> object:
     return json.loads(frame.split("data: ", 1)[1].rstrip("\n"))
 
 
+@pytest.fixture(autouse=True)
+def _query_log_tmp(tmp_path, monkeypatch):
+    # stream_answer writes the /ask query log on every call; keep test runs out
+    # of the repo's logs/ directory.
+    monkeypatch.setenv("QUERY_LOG_PATH", str(tmp_path / "ask.jsonl"))
+
+
 def test_stream_answer_maps_events_to_frames() -> None:
     events = [
         FunctionToolCallEvent(
-            part=cast(Any, SimpleNamespace(tool_name="vector_search")),
+            part=cast(Any, SimpleNamespace(tool_name="vector_search", args={"query": "x"})),
             args_valid=True,
         ),
         AgentRunResultEvent(result=cast(Any, SimpleNamespace(output=_PAYLOAD))),
@@ -178,7 +181,7 @@ def test_stream_answer_emits_error_frame() -> None:
 def test_stream_answer_emits_tool_result() -> None:
     events = [
         FunctionToolCallEvent(
-            part=cast(Any, SimpleNamespace(tool_name="vector_search")),
+            part=cast(Any, SimpleNamespace(tool_name="vector_search", args={"query": "x"})),
             args_valid=True,
         ),
         FunctionToolResultEvent(
@@ -219,7 +222,7 @@ def test_stream_answer_emits_refusal_without_prose() -> None:
     data = cast(dict, _frame_data(frames[0]))
     assert data["refused"] is True
     assert data["tables"] == [] and data["quotes"] == []
-    assert data["headline"]
+    assert data["key_finding"] == REFUSAL["en"]
 
 
 def test_stream_answer_hides_usage_limit_url() -> None:

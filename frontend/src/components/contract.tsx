@@ -255,12 +255,12 @@ export { Bars, DataTable, TablePanel }
 export function ContractAnswer({ answer, lang }: { answer: Answer; lang: Lang }) {
   const t = ui[lang]
   if (answer.refused) {
-    // A refusal is a muted scope message, not an answer: no key_finding, tables
-    // or quotes. The headline is the code-owned localized refusal text.
+    // A refusal is a muted scope message, not an answer: no tables or quotes.
+    // key_finding carries the code-owned localized refusal text.
     return (
       <div className="mt-6 border border-[var(--border)] bg-[var(--panel)] px-5 py-6">
         <h1 className="text-[15px] font-medium leading-[1.4] text-[var(--text-secondary)]">
-          {answer.headline}
+          {answer.key_finding}
         </h1>
       </div>
     )
@@ -269,39 +269,27 @@ export function ContractAnswer({ answer, lang }: { answer: Answer; lang: Lang })
   const quotes = answer.quotes.slice(0, MAX_QUOTES)
   return (
     <div className="mt-6 space-y-8">
+      {/* One sentence, one duty (output-contract v2): the headline/key_finding
+          pair collapsed — this is now the whole answer prose. */}
       <h1 className="text-[17px] font-semibold leading-[1.35] text-[var(--text-primary)]">
-        {answer.headline}
+        <Markdown remarkPlugins={[remarkGfm]} rehypePlugins={[plugin]}>
+          {answer.key_finding}
+        </Markdown>
       </h1>
 
-      {answer.key_finding && (
-        <section className="border border-[var(--border)] bg-[var(--quote)]">
-          <div className="border-b border-[var(--border-soft)] px-4 py-2">
-            <p className="font-mono text-[9px] tracking-[0.12em] text-[var(--text-faint)]">
-              {t.keyFinding}
-            </p>
-          </div>
-          <div className="px-4 py-3">
-            <div className="prose prose-sm max-w-none">
-              <Markdown remarkPlugins={[remarkGfm]} rehypePlugins={[plugin]}>
-                {answer.key_finding}
-              </Markdown>
-            </div>
-            {quotes.length > 0 && (
-              <div className="mt-3 flex flex-wrap gap-1.5">
-                {quotes.map((q) => (
-                  <button
-                    key={q.id}
-                    type="button"
-                    onClick={() => scrollToQuote(q.id)}
-                    className="rounded-[3px] bg-cyan-400/15 px-1.5 py-0.5 font-mono text-[10px] text-[var(--accent-text)] hover:bg-cyan-400/25"
-                  >
-                    [{q.id}]
-                  </button>
-                ))}
-              </div>
-            )}
-          </div>
-        </section>
+      {quotes.length > 0 && (
+        <div className="flex flex-wrap gap-1.5">
+          {quotes.map((q) => (
+            <button
+              key={q.id}
+              type="button"
+              onClick={() => scrollToQuote(q.id)}
+              className="rounded-[3px] bg-cyan-400/15 px-1.5 py-0.5 font-mono text-[10px] text-[var(--accent-text)] hover:bg-cyan-400/25"
+            >
+              [{q.id}]
+            </button>
+          ))}
+        </div>
       )}
 
       {answer.tables.map((table, index) => (

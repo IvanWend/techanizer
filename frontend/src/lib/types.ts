@@ -28,7 +28,6 @@ export type Quote = {
 }
 
 export type Answer = {
-  headline: string
   key_finding: string
   tables: Table[]
   quotes: Quote[]

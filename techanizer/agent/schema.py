@@ -57,15 +57,19 @@ class Quote(BaseModel):
 
 
 # Which tool/query a table came from. Code owns the title and headers for each
-# source (see agent/locale.py), so the stage-1 model emits only data rows and
-# this enum — never labels. That makes the same table in two languages
-# byte-identical, which is what the cross-language grader checks.
+# canned source (see agent/locale.py), so the stage-1 model emits only data rows
+# and this enum — never labels. That makes the same table in two languages
+# byte-identical, which is what the cross-language grader checks. "sql" is the
+# text-to-SQL mode: code cannot know the columns a free query returns, so the
+# model supplies an English title and headers on the TableSpec and those are
+# shipped as-is (deliberately not localized — DECISIONS: agent).
 TableSource = Literal[
     "skill_frequency",
     "salary_by_currency",
     "salary_by_seniority",
     "top_salaries",
     "vector_search",
+    "sql",
 ]
 
 
@@ -75,6 +79,14 @@ class TableSpec(BaseModel):
     )
     source: TableSource = Field(
         description="The tool/query the rows came from; drives the localized title and headers."
+    )
+    title: str | None = Field(
+        default=None,
+        description='Short English table title, only when source is "sql".',
+    )
+    headers: list[str] = Field(
+        default_factory=list,
+        description='English column headers, only when source is "sql".',
     )
     rows: list[list[Cell]] = Field(
         default_factory=list,
@@ -104,6 +116,14 @@ class Payload(BaseModel):
             "tables, quotes and facts must then be empty."
         ),
     )
+    notes: str | None = Field(
+        default=None,
+        description=(
+            "One short English sentence naming a filter the question asked for but "
+            "no tool could express (e.g. geography); None when the answer is fully "
+            "scoped. Stage 2 states it in the answer sentence."
+        ),
+    )
     tables: list[TableSpec] = Field(
         default_factory=list,
         description="At most 3 tables, each from tool output.",
@@ -130,19 +150,17 @@ def _has_bare_digit(text: str) -> bool:
 
 
 class Prose(BaseModel):
-    headline: str = Field(
-        description=(
-            "One sentence that directly answers the question, in the target locale; "
-            "numbers only as {placeholders}."
-        )
-    )
+    # One field, one duty: the direct answer. The headline/key_finding pair said
+    # the same thing twice (reviewer feedback 2026-11-21), so the pair collapsed
+    # into this single sentence.
     key_finding: str = Field(
         description=(
-            "The strongest numeric claim, citing quotes as [n]; numbers only as {placeholders}."
+            "One short sentence that directly answers the question, leading with "
+            "the answer and citing quotes as [n]; numbers only as {placeholders}."
         )
     )
 
-    @field_validator("headline", "key_finding")
+    @field_validator("key_finding")
     @classmethod
     def _no_bare_digits(cls, v: str) -> str:
         if _has_bare_digit(v):
@@ -163,11 +181,10 @@ class Answer(BaseModel):
     refused: bool = Field(
         default=False,
         description=(
-            "True when the agent refused an out-of-scope question; headline is the "
+            "True when the agent refused an out-of-scope question; key_finding is the "
             "localized refusal message and tables/quotes are empty."
         ),
     )
-    headline: str
     key_finding: str
     tables: list[Table] = Field(default_factory=list)
     quotes: list[Quote] = Field(default_factory=list)

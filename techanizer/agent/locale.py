@@ -33,7 +33,7 @@ TABLE_LABELS: dict[TableSource, dict[Lang, tuple[str, list[str]]]] = {
 }
 
 # The code-owned refusal message, one per locale. When stage 1 sets refused=true,
-# assemble() returns this as the headline and nothing else — the same "code owns
+# assemble() returns this as key_finding and nothing else — the same "code owns
 # labels, model writes only data" split as TABLE_LABELS.
 REFUSAL: dict[Lang, str] = {
     "en": (

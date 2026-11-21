@@ -12,9 +12,14 @@ from pydantic_ai.tool_manager import ToolManager
 
 from techanizer.agent.limits import model_settings, usage_limits
 from techanizer.agent.locale import REFUSAL, TABLE_LABELS, Lang, fill_placeholders
-from techanizer.agent.prompt import SYSTEM_PROMPT, prose_prompt
+from techanizer.agent.prompt import SYSTEM_PROMPT, TEXT_SQL_SYSTEM_PROMPT, prose_prompt
 from techanizer.agent.schema import Answer, Payload, Prose, Quote, Table, TableSpec
-from techanizer.agent.tools import make_role_detail, make_sql_query, make_vector_search
+from techanizer.agent.tools import (
+    make_role_detail,
+    make_sql_query,
+    make_text_sql,
+    make_vector_search,
+)
 from techanizer.models import resolve_model
 from techanizer.storage import role
 
@@ -26,13 +31,24 @@ DEFAULT_STAGE2_RU_MODEL = "alibaba:qwen3.8-flash"
 
 
 def build_agent(
-    model: str = DEFAULT_STAGE1_MODEL, conn=None, system_prompt: str = SYSTEM_PROMPT
+    model: str = DEFAULT_STAGE1_MODEL,
+    conn=None,
+    system_prompt: str | None = None,
+    text_sql: bool = False,
 ) -> Agent[None, Payload]:
-    tools = [make_sql_query(conn), make_vector_search(conn), make_role_detail(conn)]
+    # text_sql swaps the canned sql_query for the guarded free-SELECT tool and
+    # the prompt that documents it; an explicit system_prompt still wins, for
+    # experiments that only vary the prompt.
+    if text_sql:
+        tools = [make_text_sql(conn), make_vector_search(conn), make_role_detail(conn)]
+        default_prompt = TEXT_SQL_SYSTEM_PROMPT
+    else:
+        tools = [make_sql_query(conn), make_vector_search(conn), make_role_detail(conn)]
+        default_prompt = SYSTEM_PROMPT
     return Agent(
         model=resolve_model(model),
         tools=tools,
-        system_prompt=system_prompt,
+        system_prompt=system_prompt or default_prompt,
         output_type=Payload,
         retries=3,
         defer_model_check=True,
@@ -52,10 +68,14 @@ def default_stage2_model(lang: Lang) -> str:
 def build_prose_agent(lang: Lang = "en", model: str | None = None) -> Agent[None, Prose]:
     # No tools: stage 2 only writes prose from the stage-1 payload. The payload is
     # passed as a JSON string prompt, matching how the judge runs (no typed deps).
+    # retries=2: the flash prose model occasionally writes a literal digit, the
+    # Prose validator rejects it, and pydantic-ai's default retry budget of 1
+    # turned that flake into a failed answer.
     return Agent(
         model=resolve_model(model or default_stage2_model(lang)),
         system_prompt=prose_prompt(lang),
         output_type=Prose,
+        retries=2,
         defer_model_check=True,
     )
 
@@ -81,22 +101,25 @@ async def run_prose(payload: Payload, prose_agent: Agent[None, Prose], model: st
 
 
 def _table(ts: TableSpec, lang: Lang) -> Table:
+    if ts.source == "sql":
+        # Free-query tables have no code-owned locale labels; the model's
+        # English title/headers ship as-is (see schema.TableSource).
+        return Table(kind=ts.kind, title=ts.title or "", headers=ts.headers, rows=ts.rows)
     title, headers = TABLE_LABELS[ts.source][lang]
     return Table(kind=ts.kind, title=title, headers=headers, rows=ts.rows)
 
 
 def refusal_answer(lang: Lang) -> Answer:
     # Code-owned and localized: a refusal has no prose to write and no data to
-    # render, so the headline is the whole answer. `refused` marks it for the
-    # frontend and the eval, which grade refusal as the correct outcome.
-    return Answer(refused=True, headline=REFUSAL[lang], key_finding="", tables=[], quotes=[])
+    # render, so the single sentence is the whole answer. `refused` marks it for
+    # the frontend and the eval, which grade refusal as the correct outcome.
+    return Answer(refused=True, key_finding=REFUSAL[lang], tables=[], quotes=[])
 
 
 def assemble(payload: Payload, prose: Prose, lang: Lang) -> Answer:
     if payload.refused:
         return refusal_answer(lang)
     return Answer(
-        headline=fill_placeholders(prose.headline, payload.facts, lang),
         key_finding=fill_placeholders(prose.key_finding, payload.facts, lang),
         tables=[_table(ts, lang) for ts in payload.tables],
         quotes=payload.quotes,
@@ -170,6 +193,13 @@ async def main() -> None:
         default="en",
         help="Locale for the prose.",
     )
+    parser.add_argument(
+        "--sql",
+        type=str,
+        choices=["canned", "text"],
+        default="canned",
+        help="sql tool: the four canned queries, or guarded free SELECT (text).",
+    )
     args = parser.parse_args()
 
     db_url = os.environ.get("EVAL_DATABASE_URL") or os.environ.get("DATABASE_URL")
@@ -179,13 +209,12 @@ async def main() -> None:
         )
 
     with psycopg.connect(db_url) as conn:
-        agent = build_agent(model=args.model, conn=conn)
+        agent = build_agent(model=args.model, conn=conn, text_sql=args.sql == "text")
         prose_agent = build_prose_agent(lang=args.lang, model=args.prose_model)
         result = await ask(agent, args.question)
         if result.output is None:
             raise ValueError("stage 1 returned no output")
         out = await compose(result.output, args.lang, prose_agent, args.prose_model, conn=conn)
-        print(out.headline)
         print(out.key_finding)
         for t in out.tables:
             print(f"[{t.kind}] {t.title}")

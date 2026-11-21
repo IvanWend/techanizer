@@ -20,7 +20,6 @@ type Messages = {
   errorTitle: string
   errorHint: string
   // Contract render chrome.
-  keyFinding: string
   evidence: string
   salaryNotStated: string
   perMonth: string
@@ -45,7 +44,6 @@ const en: Messages = {
   suggestions: 'SUGGESTED',
   errorTitle: 'Something went wrong',
   errorHint: 'The query could not be completed. Try again.',
-  keyFinding: 'KEY FINDING',
   evidence: 'Evidence',
   salaryNotStated: 'Salary not stated',
   perMonth: '/mo',
@@ -69,7 +67,6 @@ const ru: Messages = {
   suggestions: 'ПРЕДЛОЖЕННЫЕ',
   errorTitle: 'Что-то пошло не так',
   errorHint: 'Не удалось выполнить запрос. Попробуйте ещё раз.',
-  keyFinding: 'КЛЮЧЕВОЙ ВЫВОД',
   evidence: 'Подтверждения',
   salaryNotStated: 'Зарплата не указана',
   perMonth: '/мес',

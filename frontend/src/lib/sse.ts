@@ -8,7 +8,7 @@
 //   data: {"name":"vector_search"}
 //
 //   event: answer
-//   data: {"headline":"...","key_finding":"...","tables":[...],"quotes":[...]}
+//   data: {"key_finding":"...","tables":[...],"quotes":[...]}
 //
 // The server builds each frame with json.dumps, so the `data:` payload is always
 // a single line (newlines inside strings are escaped, never literal). That's why

@@ -2,6 +2,7 @@ from collections.abc import Callable
 from typing import Any, Literal, assert_never
 
 from techanizer.storage import analytics, role
+from techanizer.storage.sql_guard import run_guarded
 from techanizer.storage.vector_search import run
 
 # The whitelist is the type: the model can only name one of these four, and
@@ -66,6 +67,68 @@ def make_sql_query(conn) -> Callable[..., list[dict[str, Any]]]:
         assert_never(query)
 
     return sql_query
+
+
+def make_text_sql(conn) -> Callable[..., list[dict[str, Any]]]:
+    # The text-to-SQL experiment (reviewer 2026-11-21): the model writes one
+    # SELECT, the sqlglot whitelist + forced LIMIT + techanizer_ro role keep it
+    # read-only and view-scoped (see storage.sql_guard). Same closure pattern
+    # as make_sql_query — the build stays pure.
+    def sql(query: str) -> list[dict[str, Any]]:
+        """Run one read-only SELECT over the job-posting corpus.
+
+        Salaries are monthly, in their own currency, never converted. A null
+        salary_currency means the source never stated one — never impute a
+        currency to recover those roles. Report postings
+        (count(DISTINCT raw_posting_id)), not roles, when asked how many jobs
+        want a skill. vector_search cannot rank or aggregate — ranking and
+        aggregates belong here.
+
+        Two views are available:
+        - v_roles: one row per role — raw_posting_id, role_index, source, company,
+          title, location, seniority, remote_policy, employment_type, stack (a
+          skill list), salary_min, salary_max, salary_currency, description,
+          posted_at.
+        - v_role_skills: one row per (role, skill) — raw_posting_id, role_index,
+          source, company, title, seniority, remote_policy, salary_min,
+          salary_max, salary_currency, skill. Use it only when the question is
+          about skills; everything else (per-role counts, salary medians, role
+          or company rankings) uses v_roles. Skill rankings go here: GROUP BY
+          skill, count(*) counts roles, count(DISTINCT raw_posting_id) postings.
+
+        Data conventions: values are lowercase — seniority is one of intern,
+        junior, mid, senior, staff+, unknown; remote_policy one of remote,
+        hybrid, onsite, unknown; skills normalized ('python', not 'Python').
+        PostgreSQL sorts nulls first on DESC: filter nulls (WHERE salary_max IS
+        NOT NULL) or write NULLS LAST when ranking a nullable column.
+
+        Query rules (violations return {"error": ...} — read it, rewrite, retry):
+        - exactly one SELECT, over only these two views; no joins, subqueries,
+          CTEs or SELECT *;
+        - allowed functions: count, sum, avg, min, max, CASE, ANY (stack
+          membership, e.g. 'python' = ANY(stack)), COALESCE, and medians as
+          percentile_cont(0.5) WITHIN GROUP (ORDER BY x);
+        - a median over fewer than 30 rows is noise: report the count and say
+          the sample is too small instead of crowning the bucket;
+        - rank salaries by COALESCE(salary_max, salary_min) DESC,
+          raw_posting_id, role_index — a stated floor ranks at its figure, and
+          the id tie-break makes "the highest" one stable row, not a random
+          pick among ties; do not filter max-null rows for that ranking;
+        - a role "has a stated salary" when salary_max is not null; count
+          stated salaries over v_roles, not v_role_skills;
+        - always ORDER BY the ranking column, ties broken alphabetically; LIMIT
+          is forced at 50, so ask for the top N the question needs;
+        - match text with ILIKE (case-insensitive), never LIKE;
+        - zero rows for a question the corpus clearly can answer means a value
+          didn't match the conventions above (case, currency code, exact skill)
+          — rewrite the query and call again.
+
+        Args:
+            query: A single SELECT statement in PostgreSQL syntax.
+        """
+        return run_guarded(conn, query)
+
+    return sql
 
 
 def make_vector_search(conn) -> Callable[..., list[dict[str, Any]]]:

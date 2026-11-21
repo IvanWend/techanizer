@@ -9,8 +9,10 @@ from techanizer.agent.locale import (
 )
 from techanizer.agent.schema import Fact, Prose, TableSource
 
-# Every TableSource must be localizable, or assemble() KeyErrors on a model that
-# names a source the labels table forgot.
+# Every code-labeled TableSource must be localizable, or assemble() KeyErrors
+# on a model that names a source the labels table forgot. "sql" is the one
+# exception: free-query tables carry model-written English labels by design
+# (see schema.TableSource), so it is deliberately not in TABLE_LABELS.
 _ALL_SOURCES: set[TableSource] = {
     "skill_frequency",
     "salary_by_currency",
@@ -44,9 +46,9 @@ def test_fill_placeholders_rejects_unknown_key() -> None:
 def test_prose_rejects_bare_digits() -> None:
     # A literal figure is a violation; pydantic-ai rejects (and retries) on it.
     with pytest.raises(ValidationError):
-        Prose(headline="Python appears in 1604 roles", key_finding="Python leads [1]")
+        Prose(key_finding="Python appears in 1604 roles [1]")
     # Citations [1] and {placeholders} are the only digits allowed.
-    Prose(headline="Python is the top skill", key_finding="Python leads with {n} roles [1]")
+    Prose(key_finding="Python leads with {n} roles [1]")
 
 
 def test_table_labels_cover_every_source() -> None:
