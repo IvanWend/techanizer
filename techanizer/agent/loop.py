@@ -106,8 +106,18 @@ def _table(ts: TableSpec, lang: Lang) -> Table:
         # Free-query tables have no code-owned locale labels; the model's
         # English title/headers ship as-is (see schema.TableSource).
         return Table(kind=ts.kind, title=ts.title or "", headers=ts.headers, rows=ts.rows)
+    rows = ts.rows
+    if ts.source in _WITHHELD_MEDIAN_SOURCES:
+        # A null median is a withheld figure (MIN_SAMPLE, "unknown" level, NULL
+        # currency) that the prose states as coverage; a rendered blank cell is
+        # an "empty blank", so those rows drop out of the assembled table.
+        rows = [row for row in rows if row and row[-1] is not None]
     title, headers = TABLE_LABELS[ts.source][lang]
-    return Table(kind=ts.kind, title=title, headers=headers, rows=ts.rows)
+    return Table(kind=ts.kind, title=title, headers=headers, rows=rows)
+
+
+# Salary splits whose tool rows carry withheld (NULL) medians; see _table.
+_WITHHELD_MEDIAN_SOURCES = frozenset({"salary_by_seniority", "salary_by_currency"})
 
 
 def refusal_answer(lang: Lang) -> Answer:
@@ -122,7 +132,10 @@ def assemble(payload: Payload, prose: Prose, lang: Lang) -> Answer:
         return refusal_answer(lang)
     return Answer(
         key_finding=fill_placeholders(prose.key_finding, payload.facts, lang),
-        tables=[_table(ts, lang) for ts in payload.tables],
+        # A table emptied by the withheld-median filter ships nothing — the
+        # prose carries that coverage, and a headers-only table is another
+        # blank.
+        tables=[t for t in (_table(ts, lang) for ts in payload.tables) if t.rows],
         quotes=payload.quotes,
     )
 

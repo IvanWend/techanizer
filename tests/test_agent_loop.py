@@ -257,3 +257,55 @@ def test_finalize_quotes_collapses_payload_and_rewrites_prose(monkeypatch) -> No
     assert [q.id for q in payload.quotes] == [1]
     assert payload.quotes[0].url == "https://news.ycombinator.com/item?id=14709"
     assert prose.key_finding == "Starbridge hires AI engineers [1]."
+
+
+def test_assemble_drops_rows_with_withheld_median() -> None:
+    # The "no empty blanks" rule: small-sample buckets and the NULL-currency
+    # row keep their NULL median in the tool rows (the gate is analytics law),
+    # but a rendered blank cell drops the row — coverage lives in the prose.
+    # Row values from the live RUB split (2026-11-23): senior/mid clear the
+    # MIN_SAMPLE gate, the rest do not.
+    payload = Payload(
+        tables=[
+            TableSpec(
+                kind="table",
+                source="salary_by_seniority",
+                rows=[
+                    ["senior", 44, 264500],
+                    ["mid", 48, 188000],
+                    ["intern", 11, None],
+                    ["junior", 18, None],
+                    ["staff+", 10, None],
+                    ["unknown", 19, None],
+                ],
+            ),
+            TableSpec(
+                kind="table",
+                source="salary_by_currency",
+                rows=[["USD", 401, 250000], [None, 36, None]],
+            ),
+            TableSpec(kind="table", source="top_salaries", rows=[["Lucia", "MLOps", None]]),
+        ]
+    )
+    prose = Prose(key_finding="senior is the top median.")
+
+    answer = assemble(payload, prose, "en")
+
+    assert answer.tables[0].rows == [["senior", 44, 264500], ["mid", 48, 188000]]
+    assert answer.tables[1].rows == [["USD", 401, 250000]]
+    # Only the withheld-median sources filter: top_salaries ranks by what it
+    # has (min when max is null), so a null there is not a withheld figure.
+    assert answer.tables[2].rows == [["Lucia", "MLOps", None]]
+
+
+def test_assemble_drops_table_emptied_by_median_filter() -> None:
+    # A currency split where no bucket clears MIN_SAMPLE: the table ships
+    # nothing rather than headers over blanks, and the prose still answers.
+    payload = Payload(
+        tables=[TableSpec(kind="table", source="salary_by_seniority", rows=[["intern", 2, None]])]
+    )
+    prose = Prose(key_finding="too few roles for a median.")
+
+    answer = assemble(payload, prose, "en")
+
+    assert answer.tables == []
