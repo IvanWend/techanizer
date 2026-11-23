@@ -8,9 +8,12 @@ from techanizer.agent.loop import (
     build_agent,
     build_prose_agent,
     compose,
+    dedupe_quotes,
     default_stage2_model,
     fill_quote_details,
+    finalize_quotes,
     prose_model_settings,
+    rewrite_citations,
 )
 from techanizer.agent.prompt import SYSTEM_PROMPT
 from techanizer.agent.schema import Fact, Payload, Prose, Quote, TableSpec
@@ -153,14 +156,15 @@ def test_compose_skips_prose_on_refusal() -> None:
 
 def test_fill_quote_details_attaches_link_and_description(monkeypatch) -> None:
     # The posting link is code-attached from the (source, company, title) match,
-    # never model-copied: a hit fills url + description, a miss (no structured
-    # row names that triple) leaves the quote untouched — a missing link, not a
-    # failed answer.
+    # never model-copied: a hit fills url + description and returns the role
+    # key for the duplicate collapse; a miss (no structured row names that
+    # triple) leaves the quote untouched and out of the map — a missing link,
+    # not a failed answer.
     from techanizer.storage.role import QuoteLink
 
     def fake_link(conn, source: str, company: str | None, title: str | None, text: str = ""):
         if (source, company, title) == ("hn", "Acme", "ML"):
-            return QuoteLink("https://news.ycombinator.com/item?id=7", "builds models")
+            return QuoteLink(42, 0, "https://news.ycombinator.com/item?id=7", "builds models")
         return None
 
     monkeypatch.setattr("techanizer.storage.role.quote_link", fake_link)
@@ -169,8 +173,87 @@ def test_fill_quote_details_attaches_link_and_description(monkeypatch) -> None:
         Quote(id=2, source="hn", company="Ghost", title="X", text="y"),
     ]
 
-    fill_quote_details(object(), quotes)
+    keys = fill_quote_details(object(), quotes)
 
     assert quotes[0].url == "https://news.ycombinator.com/item?id=7"
     assert quotes[0].description == "builds models"
     assert quotes[1].url is None and quotes[1].description is None
+    assert keys == {1: (42, 0)}
+
+
+def test_dedupe_quotes_collapses_same_role_and_renumbers() -> None:
+    # The Starbridge shape from the 2026-11-23 probes: two verbatim spans of
+    # ONE role (header line + stack line) became two near-identical evidence
+    # cards and a [1][2] citation for a single posting.
+    quotes = [
+        Quote(
+            id=1,
+            source="hn",
+            company="Starbridge",
+            title="Senior AI Engineer",
+            text="Starbridge | Senior AI Engineer | NYC or Remote | Full-time |",
+        ),
+        Quote(
+            id=2,
+            source="hn",
+            company="Starbridge",
+            title="Senior AI Engineer",
+            text="working with models from OpenAI, Anthropic, and Gemini.",
+        ),
+    ]
+
+    kept, id_map = dedupe_quotes(quotes, {1: (14709, 0), 2: (14709, 0)})
+
+    assert [q.id for q in kept] == [1]
+    assert kept[0].text == quotes[0].text
+    assert id_map == {1: 1, 2: 1}
+    # Pure: the input quotes keep their model-emitted ids.
+    assert [q.id for q in quotes] == [1, 2]
+
+
+def test_dedupe_quotes_keeps_unresolved_quotes_separate() -> None:
+    # No role key means no link match; each unresolved quote is its own key so
+    # a missing link never collapses two distinct roles into one citation.
+    quotes = [Quote(id=1, source="hn", text="a"), Quote(id=2, source="hn", text="b")]
+
+    kept, id_map = dedupe_quotes(quotes, {})
+
+    assert [q.id for q in kept] == [1, 2]
+    assert id_map == {1: 1, 2: 2}
+
+
+def test_rewrite_citations_remaps_and_collapses_adjacent_duplicates() -> None:
+    text = "Starbridge hires Senior AI Engineers [1][2] and cites itself again [1]."
+
+    out = rewrite_citations(text, {1: 1, 2: 1})
+
+    assert out == "Starbridge hires Senior AI Engineers [1] and cites itself again [1]."
+    # Glued and spaced duplicates both collapse; unknown ids pass through.
+    assert rewrite_citations("[3] [3]", {}) == "[3]"
+    assert rewrite_citations("sees [9]", {1: 1, 2: 1}) == "sees [9]"
+
+
+def test_finalize_quotes_collapses_payload_and_rewrites_prose(monkeypatch) -> None:
+    # The post-stage-2 pass in one piece: link resolution, same-role collapse,
+    # citation rewrite — compose and the SSE stream both go through it.
+    from techanizer.storage.role import QuoteLink
+
+    def fake_link(conn, source: str, company: str | None, title: str | None, text: str = ""):
+        if (source, company, title) == ("hn", "Starbridge", "Senior AI Engineer"):
+            return QuoteLink(14709, 0, "https://news.ycombinator.com/item?id=14709", "AI eng")
+        return None
+
+    monkeypatch.setattr("techanizer.storage.role.quote_link", fake_link)
+    payload = Payload(
+        quotes=[
+            Quote(id=1, source="hn", company="Starbridge", title="Senior AI Engineer", text="hdr"),
+            Quote(id=2, source="hn", company="Starbridge", title="Senior AI Engineer", text="stk"),
+        ]
+    )
+    prose = Prose(key_finding="Starbridge hires AI engineers [1][2].")
+
+    finalize_quotes(object(), payload, prose)
+
+    assert [q.id for q in payload.quotes] == [1]
+    assert payload.quotes[0].url == "https://news.ycombinator.com/item?id=14709"
+    assert prose.key_finding == "Starbridge hires AI engineers [1]."

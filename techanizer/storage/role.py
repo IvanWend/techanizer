@@ -51,6 +51,8 @@ def role_detail(conn, raw_posting_id: int, role_index: int) -> RoleDetail | None
 
 
 class QuoteLink(NamedTuple):
+    raw_posting_id: int
+    role_index: int
     url: str | None
     description: str | None
 
@@ -61,7 +63,7 @@ MIN_QUOTE_TEXT_MATCH = 20
 # Leg 1 — the grader's triple: (source, company, title), text-ranked so a
 # duplicate posting from the same company loses to the one the quote came from.
 QUOTE_LINK_SQL = """
-SELECT r.source, r.external_id, r.raw_text, s.description
+SELECT s.raw_posting_id, s.role_index, r.source, r.external_id, r.raw_text, s.description
 FROM structured_postings s
 JOIN raw_postings r ON r.id = s.raw_posting_id
 WHERE r.source = %(source)s
@@ -78,7 +80,7 @@ LIMIT 1
 # empty: the text still identifies the posting (it is a substring of exactly the
 # role's source_quotes).
 QUOTE_LINK_BY_TEXT_SQL = """
-SELECT r.source, r.external_id, r.raw_text, s.description
+SELECT s.raw_posting_id, s.role_index, r.source, r.external_id, r.raw_text, s.description
 FROM structured_postings s
 JOIN raw_postings r ON r.id = s.raw_posting_id
 WHERE r.source = %(source)s
@@ -99,12 +101,13 @@ def _nul_free(value: str | None) -> str | None:
 def quote_link(
     conn, source: str, company: str | None, title: str | None, text: str = ""
 ) -> QuoteLink | None:
-    """The posting URL and role description behind a quote. The model is an
-    unreliable copier of optional url/description fields (Qwen drops them), so
-    the link is resolved here: first by the (source, company, title) triple the
-    verbatim grader uses, then — when the model left company/title empty — by
-    the quote's own verbatim span. A quote that names no structured row gets
-    None — a missing link, never a wrong or failed answer."""
+    """The posting URL and role description behind a quote, plus the role key
+    the duplicate-quote collapse needs. The model is an unreliable copier of
+    optional url/description fields (Qwen drops them), so the link is resolved
+    here: first by the (source, company, title) triple the verbatim grader
+    uses, then — when the model left company/title empty — by the quote's own
+    verbatim span. A quote that names no structured row gets None — a missing
+    link, never a wrong or failed answer."""
     params = {
         "source": _nul_free(source) or "",
         "company": _nul_free(company),
@@ -116,10 +119,10 @@ def quote_link(
             cur.execute(QUOTE_LINK_SQL, params)
             row = cur.fetchone()
             if row is not None:
-                return QuoteLink(posting_url(row[0], row[1], row[2]), row[3])
+                return QuoteLink(row[0], row[1], posting_url(row[2], row[3], row[4]), row[5])
         if len(text.strip()) >= MIN_QUOTE_TEXT_MATCH:
             cur.execute(QUOTE_LINK_BY_TEXT_SQL, params)
             row = cur.fetchone()
             if row is not None:
-                return QuoteLink(posting_url(row[0], row[1], row[2]), row[3])
+                return QuoteLink(row[0], row[1], posting_url(row[2], row[3], row[4]), row[5])
     return None

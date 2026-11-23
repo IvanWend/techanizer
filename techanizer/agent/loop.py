@@ -2,6 +2,7 @@ import argparse
 import asyncio
 import json
 import os
+import re
 
 import psycopg
 from dotenv import load_dotenv
@@ -126,13 +127,16 @@ def assemble(payload: Payload, prose: Prose, lang: Lang) -> Answer:
     )
 
 
-def fill_quote_details(conn, quotes: list[Quote]) -> None:
+def fill_quote_details(conn, quotes: list[Quote]) -> dict[int, tuple[int, int]]:
     """Attach each quote's original posting URL and description in code, resolved
     from the (source, company, title) triple the model copies verbatim — Qwen
     drops optional url/description fields it is told to copy, so the link rides
     the fields the quote already carries. Runs after stage 2 (the prose prompt
     never sees the descriptions) and before assemble; a miss leaves the quote
-    as-is — a missing link, never a failed answer."""
+    as-is — a missing link, never a failed answer. Returns the quote-id ->
+    (raw_posting_id, role_index) map the duplicate collapse needs; quotes that
+    resolved to nothing are absent from it."""
+    keys: dict[int, tuple[int, int]] = {}
     for quote in quotes:
         try:
             link = role.quote_link(conn, quote.source, quote.company, quote.title, quote.text)
@@ -144,6 +148,61 @@ def fill_quote_details(conn, quotes: list[Quote]) -> None:
             continue
         quote.url = link.url
         quote.description = link.description
+        keys[quote.id] = (link.raw_posting_id, link.role_index)
+    return keys
+
+
+# A citation marker or a {placeholder} — the two bracket shapes prose may carry.
+_CITATION = re.compile(r"\[(\d+)\]")
+# Adjacent duplicate citations, glued or spaced: [1][1], [1] [1].
+_ADJACENT_CITATION = re.compile(r"(\[\d+\])(\s*\1)+")
+
+
+def dedupe_quotes(
+    quotes: list[Quote], role_keys: dict[int, tuple[int, int]]
+) -> tuple[list[Quote], dict[int, int]]:
+    """Collapse quotes that resolved to the same role into one citation.
+
+    The model backs one role with several verbatim spans (the header line, the
+    stack line), so the answer rendered near-identical evidence cards and cited
+    [1][2] for a single posting. The first quote per role key wins; ids
+    renumber 1..k and every old id maps to its replacement. A quote that
+    resolved to no row is its own key, so a missing link never collapses.
+    Input: model-emitted quotes and the id -> role-key map from
+    fill_quote_details. Output: (kept quotes with new ids, old-id -> new-id
+    map). Pure: the input quotes are not mutated."""
+    kept: list[Quote] = []
+    id_map: dict[int, int] = {}
+    new_id_by_key: dict[tuple[int, int] | tuple[str, int], int] = {}
+    for quote in quotes:
+        key: tuple[int, int] | tuple[str, int] = role_keys.get(quote.id) or ("unresolved", quote.id)
+        if key in new_id_by_key:
+            id_map[quote.id] = new_id_by_key[key]
+            continue
+        new_id = len(kept) + 1
+        new_id_by_key[key] = new_id
+        id_map[quote.id] = new_id
+        kept.append(quote.model_copy(update={"id": new_id}))
+    return kept, id_map
+
+
+def rewrite_citations(text: str, id_map: dict[int, int]) -> str:
+    """Remap the prose's [n] markers to the renumbered quotes, collapsing the
+    adjacent duplicates the collapse creates ([1][2] citing one role -> [1]).
+    Unknown ids pass through unchanged, so prose that cites a quote the model
+    dropped still renders (and still fails the eval's dangling check)."""
+    substituted = _CITATION.sub(lambda m: f"[{id_map.get(int(m.group(1)), int(m.group(1)))}]", text)
+    return _ADJACENT_CITATION.sub(r"\1", substituted)
+
+
+def finalize_quotes(conn, payload: Payload, prose: Prose) -> None:
+    """The post-stage-2 quote pass: link resolution, same-role collapse and
+    citation rewrite, in place on the payload/prose pair (see the three
+    functions above). One call site per entry point — compose and the SSE
+    stream — so the two can never drift apart."""
+    role_keys = fill_quote_details(conn, payload.quotes)
+    payload.quotes, id_map = dedupe_quotes(payload.quotes, role_keys)
+    prose.key_finding = rewrite_citations(prose.key_finding, id_map)
 
 
 async def compose(
@@ -160,7 +219,7 @@ async def compose(
     resolved = model or default_stage2_model(lang)
     prose = await run_prose(payload, prose_agent, resolved)
     if conn is not None:
-        fill_quote_details(conn, payload.quotes)
+        finalize_quotes(conn, payload, prose)
     return assemble(payload, prose, lang)
 
 

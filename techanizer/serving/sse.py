@@ -16,7 +16,7 @@ from techanizer.agent.locale import Lang
 from techanizer.agent.loop import (
     assemble,
     default_stage2_model,
-    fill_quote_details,
+    finalize_quotes,
     refusal_answer,
     run_prose,
 )
@@ -110,11 +110,12 @@ async def stream_answer(
                             prose = await run_prose(
                                 payload, prose_agent, default_stage2_model(lang)
                             )
-                            # Attach posting links after stage 2: the prose
-                            # prompt never sees the descriptions, and the link
-                            # cannot be dropped by the model (see loop.py).
+                            # Attach posting links after stage 2, collapse
+                            # same-role quotes and renumber the citations
+                            # (see loop.finalize_quotes): the link cannot be
+                            # dropped by the model and one role is one card.
                             if conn is not None:
-                                fill_quote_details(conn, payload.quotes)
+                                finalize_quotes(conn, payload, prose)
                             answer = assemble(payload, prose, lang)
                             # Log before yielding: a client disconnect mid-frame
                             # must not lose the record.
