@@ -1,6 +1,8 @@
 import asyncio
 import json
+import os
 from collections.abc import AsyncIterator
+from pathlib import Path
 from types import SimpleNamespace
 from typing import Any, cast
 
@@ -154,6 +156,12 @@ def _query_log_tmp(tmp_path, monkeypatch):
     monkeypatch.setenv("QUERY_LOG_PATH", str(tmp_path / "ask.jsonl"))
 
 
+def _read_log() -> list[dict]:
+    # Reads back what the autouse fixture's QUERY_LOG_PATH captured.
+    path = Path(os.environ["QUERY_LOG_PATH"])
+    return [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines()]
+
+
 def test_stream_answer_maps_events_to_frames() -> None:
     events = [
         FunctionToolCallEvent(
@@ -176,6 +184,11 @@ def test_stream_answer_maps_events_to_frames() -> None:
 def test_stream_answer_emits_error_frame() -> None:
     stub = _StubStage1Agent([], exc=RuntimeError("boom"))
     assert _collect(stub, _StubProseAgent(), "q") == ['event: error\ndata: {"message": "boom"}\n\n']
+    # The class + message ride the query log even though the frame ships only
+    # the sanitized message: a failure is diagnosable from ask.jsonl alone.
+    [record] = _read_log()
+    assert record["status"] == "error"
+    assert record["error"] == "RuntimeError: boom"
 
 
 def test_stream_answer_emits_tool_result() -> None:

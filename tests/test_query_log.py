@@ -19,11 +19,24 @@ def test_log_ask_appends_jsonl(tmp_path, monkeypatch):
         "answered",
     )
     log_ask("years of experience?", "en", [], "refused", refused=True)
+    log_ask("q", "en", [], "error", error="UsageLimitExceeded: tool call limit exceeded")
     rows = _read(path)
-    assert [r["status"] for r in rows] == ["answered", "refused"]
+    assert [r["status"] for r in rows] == ["answered", "refused", "error"]
     assert rows[0]["tools"][0]["name"] == "sql_query"
     assert rows[1]["refused"] is True and rows[1]["tools"] == []
+    # The error detail is opt-in: present only when passed, so the answered and
+    # refused lines stay byte-stable.
+    assert "error" not in rows[0] and "error" not in rows[1]
+    assert rows[2]["error"] == "UsageLimitExceeded: tool call limit exceeded"
     assert all({"ts", "question", "lang"} <= set(r) for r in rows)
+
+
+def test_log_ask_truncates_long_error_text(tmp_path, monkeypatch):
+    # A verbose exception must not bloat the JSONL line.
+    path = tmp_path / "ask.jsonl"
+    monkeypatch.setenv("QUERY_LOG_PATH", str(path))
+    log_ask("q", "en", [], "error", error="x" * 2000)
+    assert len(_read(path)[0]["error"]) == 500
 
 
 def test_log_ask_creates_parent_dirs(tmp_path, monkeypatch):

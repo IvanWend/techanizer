@@ -93,7 +93,9 @@ async def stream_answer(
                         elif isinstance(ev, AgentRunResultEvent):
                             payload = ev.result.output
                             if payload is None:
-                                log_ask(question, lang, calls, "error")
+                                log_ask(
+                                    question, lang, calls, "error", error="no output from stage 1"
+                                )
                                 yield sse_event("error", {"message": "no output"})
                                 return
                             if payload.refused:
@@ -122,6 +124,15 @@ async def stream_answer(
                             log_ask(question, lang, calls, "answered")
                             yield sse_event("answer", answer.model_dump(mode="json"))
             except Exception as e:
-                log_ask(question, lang, calls, "error")
+                # The error text rides the log, not the frame: the UI stays
+                # sanitized, ask.jsonl keeps the class + message so a failure
+                # like the rare usage-limit hit is diagnosable after the fact.
+                log_ask(
+                    question,
+                    lang,
+                    calls,
+                    "error",
+                    error=f"{type(e).__name__}: {error_message(e)}",
+                )
                 yield sse_event("error", {"message": error_message(e)})
                 return

@@ -13,6 +13,7 @@ from pydantic import BaseModel
 from techanizer.agent.locale import Lang
 from techanizer.agent.loop import build_agent, build_prose_agent
 from techanizer.serving.api_key import ApiKey
+from techanizer.serving.query_log import log_ask
 from techanizer.serving.rate_limit import RateLimiter
 from techanizer.serving.sse import error_message, sse_event, stream_answer
 
@@ -54,6 +55,9 @@ async def _stream(question: str, lang: Lang) -> AsyncIterator[str]:
         async for frame in stream_answer(stage1_agent, prose_agent, question, lang, conn=conn):
             yield frame
     except Exception as e:
+        # Failures before the stream starts (e.g. a DB connect error) reach
+        # the log here; failures inside it log in stream_answer.
+        log_ask(question, lang, [], "error", error=f"{type(e).__name__}: {error_message(e)}")
         yield sse_event("error", {"message": error_message(e)})
     finally:
         if conn is not None:
