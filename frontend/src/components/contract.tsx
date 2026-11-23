@@ -1,8 +1,9 @@
 import Markdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
+import type { ReactNode } from 'react'
 import { Icon } from './Icon'
 import { ui, type Lang } from '../lib/i18n'
-import { makeHighlightPlugin } from '../lib/highlight'
+import { makeCitationPlugin, makeHighlightPlugin } from '../lib/highlight'
 import type { Answer, Cell, Quote, Table } from '../lib/types'
 
 // Display caps are UI law: the model is prompted to cap too, but the render is
@@ -250,6 +251,30 @@ function scrollToQuote(id: number) {
   document.getElementById(`quote-${id}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' })
 }
 
+// The citation plugin emits <a href="#quote-N"> for each [n] in the sentence;
+// mapped here so the marker scrolls to its evidence card (the anchor renders
+// as a small button, styled like the old chip). A real link passes through
+// unchanged.
+function CitationAnchor({ href, children }: { href?: string; children?: ReactNode }) {
+  const match = /^#quote-(\d+)$/.exec(href ?? '')
+  if (match) {
+    return (
+      <button
+        type="button"
+        onClick={() => scrollToQuote(Number(match[1]))}
+        className="mx-0.5 rounded-[3px] bg-cyan-400/15 px-1 py-0.5 font-mono text-[10px] text-[var(--accent-text)] hover:bg-cyan-400/25"
+      >
+        {children}
+      </button>
+    )
+  }
+  return (
+    <a href={href} target="_blank" rel="noopener noreferrer">
+      {children}
+    </a>
+  )
+}
+
 export { Bars, DataTable, TablePanel }
 
 export function ContractAnswer({ answer, lang }: { answer: Answer; lang: Lang }) {
@@ -270,27 +295,19 @@ export function ContractAnswer({ answer, lang }: { answer: Answer; lang: Lang })
   return (
     <div className="mt-6 space-y-8">
       {/* One sentence, one duty (output-contract v2): the headline/key_finding
-          pair collapsed — this is now the whole answer prose. */}
+          pair collapsed — this is now the whole answer prose. The [n] markers
+          inside it are the only citation chips (rendered as jump buttons by
+          CitationAnchor); the evidence cards below carry the matching [n] as
+          their scroll target. */}
       <h1 className="text-[17px] font-semibold leading-[1.35] text-[var(--text-primary)]">
-        <Markdown remarkPlugins={[remarkGfm]} rehypePlugins={[plugin]}>
+        <Markdown
+          remarkPlugins={[remarkGfm]}
+          rehypePlugins={[plugin, makeCitationPlugin()]}
+          components={{ a: CitationAnchor }}
+        >
           {answer.key_finding}
         </Markdown>
       </h1>
-
-      {quotes.length > 0 && (
-        <div className="flex flex-wrap gap-1.5">
-          {quotes.map((q) => (
-            <button
-              key={q.id}
-              type="button"
-              onClick={() => scrollToQuote(q.id)}
-              className="rounded-[3px] bg-cyan-400/15 px-1.5 py-0.5 font-mono text-[10px] text-[var(--accent-text)] hover:bg-cyan-400/25"
-            >
-              [{q.id}]
-            </button>
-          ))}
-        </div>
-      )}
 
       {answer.tables.map((table, index) => (
         <TablePanel key={index} table={table} lang={lang} />
