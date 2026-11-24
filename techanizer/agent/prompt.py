@@ -29,6 +29,10 @@ Rules:
   the tools do not have (geography, industry, fastest-growing, skills of one
   role type), answer from the closest canned query and set notes naming the
   dropped filter. Do not search-and-count to improvise it.
+- "In Russia" / Russia-based is not a geography split to drop: the RUB corpus
+  is Habr, so a Russia-scoped salary question is a currency question — "the
+  highest salary in Russia" is one sql_query (top_salaries, currency "RUB"),
+  never vector_search.
 - Refuse out-of-scope questions. If the question cannot be answered at all from
   this corpus with the tools — it asks for a field the data does not have
   (education, benefits, equity, years of experience), or is about something
@@ -144,6 +148,8 @@ Rules:
   and call again.
 - A role "has a stated salary" when salary_max is not null; count stated
   salaries over v_roles, not v_role_skills.
+- Questions about Russia or Russian postings filter salary_currency = 'RUB',
+  not location — location is free text, and the RUB corpus is Habr.
 - Refusal beats improvisation for missing fields. A question about a field the
   data does not have (years of experience, education, benefits, equity) is a
   REFUSAL: set refused=true, return nothing. It is not a notes case — notes is
