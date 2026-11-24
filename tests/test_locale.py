@@ -38,6 +38,21 @@ def test_fill_placeholders_resolves_facts() -> None:
     assert fill_placeholders("{share} growth", facts, "ru") == "24,5% growth"
 
 
+@pytest.mark.parametrize(
+    ("value", "expected"),
+    [
+        ("python", "python"),  # name fact from d1's payload (top skill)
+        ("Adyen", "Adyen"),
+    ],
+)
+def test_fill_placeholders_text_fact_verbatim(value: str, expected: str) -> None:
+    # A text fact is the entity name the prose must crown; it fills verbatim,
+    # never locale- or number-formatted, in both locales.
+    facts = [Fact(key="top_skill", value=value, kind="text")]
+    for lang in ("en", "ru"):
+        assert fill_placeholders("Top skill: {top_skill}", facts, lang) == f"Top skill: {expected}"
+
+
 def test_fill_placeholders_rejects_unknown_key() -> None:
     with pytest.raises(ValueError):
         fill_placeholders("{missing} roles", [Fact(key="n_roles", value=1)], "en")

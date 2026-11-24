@@ -101,10 +101,13 @@ class Fact(BaseModel):
     key: str = Field(
         description="Placeholder name the prose references as {key}; short, ASCII, no digits."
     )
-    value: int | float = Field(description="The number, copied from tool output.")
-    kind: Literal["int", "percent"] = Field(
+    value: int | float | str = Field(
+        description="The number, or a named entity as a text fact, copied from tool output."
+    )
+    kind: Literal["int", "percent", "text"] = Field(
         default="int",
-        description="How the value is locale-formatted when filled into prose.",
+        description="How the value is locale-formatted when filled into prose; "
+        "text passes through verbatim.",
     )
 
 

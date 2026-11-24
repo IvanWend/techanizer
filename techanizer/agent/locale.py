@@ -61,7 +61,10 @@ def format_percent(value: int | float, lang: Lang) -> str:
     return text.replace(".", ",") if lang == "ru" else text
 
 
-def format_value(value: int | float, kind: str, lang: Lang) -> str:
+def format_value(value: int | float | str, kind: str, lang: Lang) -> str:
+    # A text fact (the named entity) fills verbatim; numbers are locale-formatted.
+    if isinstance(value, str) or kind == "text":
+        return str(value)
     return format_percent(value, lang) if kind == "percent" else format_int(value, lang)
 
 
