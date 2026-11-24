@@ -36,6 +36,17 @@ def error_message(exc: BaseException) -> str:
     return str(exc)
 
 
+def log_error_detail(exc: BaseException) -> str:
+    # The frame stays generic, but the log must name WHICH limit fired:
+    # str(UsageLimitExceeded) is "<limit clause>. Consider raising the limit,
+    # ... <docs url>". Keep the clause, drop the hint/URL. Without this every
+    # limit hit logs as "tool call limit exceeded" and the real cause
+    # (request_limit, token caps) is invisible (DECISIONS: Serving).
+    if isinstance(exc, UsageLimitExceeded):
+        return str(exc).split(". Consider raising")[0]
+    return str(exc)
+
+
 def summarize_tool_result(name: str, content: object) -> dict[str, object]:
     # A per-call result summary, shipped so the UI can show what each tool call
     # produced, not just its name. Structured (not prose) so the browser localizes
@@ -132,7 +143,7 @@ async def stream_answer(
                     lang,
                     calls,
                     "error",
-                    error=f"{type(e).__name__}: {error_message(e)}",
+                    error=f"{type(e).__name__}: {log_error_detail(e)}",
                 )
                 yield sse_event("error", {"message": error_message(e)})
                 return

@@ -21,7 +21,7 @@ from techanizer.agent.locale import REFUSAL, Lang
 from techanizer.agent.schema import Answer, Payload, Prose, Quote, Table, TableSpec
 from techanizer.serving.api_key import ApiKey
 from techanizer.serving.app import app, create_app
-from techanizer.serving.sse import sse_event, stream_answer, summarize_tool_result
+from techanizer.serving.sse import log_error_detail, sse_event, stream_answer, summarize_tool_result
 
 # Payload values come from the corpus, not invention: gold_40_candidates.json
 # row 1 (hn 48747990, "We The Flywheel") is the posting DECISIONS: schema cites
@@ -245,6 +245,32 @@ def test_stream_answer_hides_usage_limit_url() -> None:
     frames = _collect(_StubStage1Agent([], exc=exc), _StubProseAgent(), "q")
     assert frames == ['event: error\ndata: {"message": "tool call limit exceeded"}\n\n']
     assert "pydantic.dev" not in frames[0]
+
+
+@pytest.mark.parametrize(
+    ("message", "expected"),
+    [
+        # The log names the specific limit, not the generic frame text, so a
+        # request_limit / token-cap hit is distinguishable from a tool-call hit.
+        (
+            "The next request would exceed the request_limit of 10",
+            "The next request would exceed the request_limit of 10",
+        ),
+        (
+            "The next tool call(s) would exceed the tool_calls_limit of 6",
+            "The next tool call(s) would exceed the tool_calls_limit of 6",
+        ),
+        (
+            "The next request would exceed the total_tokens_limit of 300000 (total_tokens=300001)",
+            "The next request would exceed the total_tokens_limit of 300000 (total_tokens=300001)",
+        ),
+    ],
+)
+def test_log_error_detail_names_limit_without_hint(message: str, expected: str) -> None:
+    detail = log_error_detail(UsageLimitExceeded(message))
+    assert detail == expected
+    assert "pydantic.dev" not in detail
+    assert "Consider raising" not in detail
 
 
 def test_health() -> None:
