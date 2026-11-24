@@ -161,6 +161,9 @@ function citeNode(node: HastNode): void {
   if (node.children) for (const child of node.children) citeNode(child)
 }
 
-export function makeCitationPlugin(): (tree: HastNode) => void {
-  return (tree) => citeNode(tree)
+export function makeCitationPlugin(): () => (tree: HastNode) => void {
+  // Two-layer shape: react-markdown CALLS each rehypePlugins entry (the
+  // attacher) to get the transformer — returning the transformer directly
+  // made unified invoke it with undefined options and crash the render.
+  return () => (tree) => citeNode(tree)
 }
