@@ -247,6 +247,24 @@ def _top(raw_posting_id: int, salary_min: int | None, salary_max: int | None) ->
     return TopSalary(raw_posting_id, 0, None, None, None, "unknown", salary_min, salary_max, "RUB")
 
 
+def _job(
+    raw_posting_id: int, role_index: int, company: str, title: str, salary_max: int
+) -> TopSalary:
+    return TopSalary(
+        raw_posting_id, role_index, company, title, None, "unknown", None, salary_max, "USD"
+    )
+
+
+# Real live-corpus rows: Mechanize re-posts "Research Engineer, Alignment" at
+# 33333 across three monthly HN threads (14467/15034/15421); ALBERT re-posts one
+# 62500 role under two title spellings (14457/15104).
+_MECH = [
+    _job(15034, 2, "Mechanize", "Research Engineer, Alignment", 33333),
+    _job(14467, 2, "Mechanize", "Research Engineer, Alignment", 33333),
+    _job(15421, 2, "Mechanize", "Research Engineer, Alignment", 33333),
+]
+
+
 # Row values are the real snapshot rows behind the salary-ranking bug: 13489
 # ("Экосистема тенниса", min-only 500k) ties with 13682 (BASIS, max-only 500k);
 # 13611 ("Рекрутер", min-only 410k) must outrank 13857 (Advers, 350-400k).
@@ -271,6 +289,35 @@ def _top(raw_posting_id: int, salary_min: int | None, salary_max: int | None) ->
         ),
         # Limit applies after ranking, not before.
         ([_top(13611, 410000, None), _top(13489, 500000, None)], 1, [13489]),
+        # Exact re-posts collapse (Mechanize x3 -> 1); ALBERT's two title
+        # spellings are extraction variance, so both survive.
+        (
+            [
+                *_MECH,
+                _job(15104, 1, "ALBERT", "PRINCIPAL/DISTINGUISHED", 62500),
+                _job(14437, 0, "GC AI", "Member of Technical Staff, Applied AI", 35833),
+                _job(14457, 0, "ALBERT", "principal and distinguished engineers", 62500),
+            ],
+            10,
+            [14457, 15104, 14437, 14467],
+        ),
+        # Dedupe runs before the limit, so distinct jobs fill the freed slots
+        # (without it the top-3 would be three Mechanize rows).
+        (
+            [
+                *_MECH,
+                _job(
+                    15497,
+                    0,
+                    "Artificial Intelligence Underwriting Company",
+                    "Member of Technical Staff (full-stack + AI evals)",
+                    33333,
+                ),
+                _job(15476, 0, "Amplify Renewables", "Quantitative Researcher", 31250),
+            ],
+            3,
+            [14467, 15497, 15476],
+        ),
     ],
 )
 def test_rank_top_salaries(rows: list[TopSalary], limit: int, expected_ids: list[int]) -> None:

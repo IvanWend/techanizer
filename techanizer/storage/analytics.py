@@ -193,12 +193,33 @@ def salary_by_seniority(conn, currency: str = "USD") -> list[SenioritySalary]:
 # NULL (a stated floor ranks at its figure, next to ceilings), ties broken by
 # the stable key (raw_posting_id, role_index) so reruns are byte-identical.
 def rank_top_salaries(rows: list[TopSalary], limit: int = 10) -> list[TopSalary]:
-    def key(r: TopSalary) -> tuple[int, int, int]:
-        figure = r.salary_max if r.salary_max is not None else r.salary_min
-        assert figure is not None  # TOP_SALARIES_SQL filters rows with both NULL
-        return (-figure, r.raw_posting_id, r.role_index)
+    def figure(r: TopSalary) -> int:
+        f = r.salary_max if r.salary_max is not None else r.salary_min
+        assert f is not None  # TOP_SALARIES_SQL filters rows with both NULL
+        return f
 
-    return sorted(rows, key=key)[:limit]
+    def key(r: TopSalary) -> tuple[int, int, int]:
+        return (-figure(r), r.raw_posting_id, r.role_index)
+
+    # HN companies re-post one job monthly, so a role appears as several rows
+    # (same company/title/figure, different posting ids). Collapse exact
+    # re-posts on casefolded (company, title, figure), keep the first in rank
+    # order, then fill to `limit` with distinct jobs. A row missing company or
+    # title can't be identified as a job, so it stays unique. Title variants of
+    # one role are extraction variance, not exact re-posts — they survive
+    # (DECISIONS: Still open).
+    seen: set[tuple[str, str, int]] = set()
+    out: list[TopSalary] = []
+    for r in sorted(rows, key=key):
+        if r.company and r.title:
+            dk = (r.company.casefold(), r.title.casefold(), figure(r))
+            if dk in seen:
+                continue
+            seen.add(dk)
+        out.append(r)
+        if len(out) >= limit:
+            break
+    return out
 
 
 def top_salaries(conn, currency: str = "USD", limit: int = 10) -> list[TopSalary]:
