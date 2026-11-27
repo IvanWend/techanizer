@@ -3,8 +3,9 @@ import asyncio
 import json
 import os
 import re
+import sys
 from collections.abc import Awaitable, Callable
-from typing import NamedTuple
+from typing import NamedTuple, TextIO
 
 import psycopg
 from dotenv import load_dotenv
@@ -663,6 +664,50 @@ async def _grade_cross(
 Row = tuple[Question, str, list[str], bool, str]
 
 
+# Rows are streamed to the jsonl sink the moment they are graded, and a
+# progress line ticks on stderr, so a run that dies at unit 80 still leaves 80
+# graded results on disk — no --verbose re-run just to see the failures.
+class _Recorder:
+    def __init__(self, total: int, sink: TextIO | None) -> None:
+        self.total = total
+        self.sink = sink
+        self.n = 0
+
+    def add(
+        self,
+        rows: list[Row],
+        q: Question,
+        lang: str,
+        answer: str,
+        evidence: list[str],
+        passed: bool,
+        note: str,
+    ) -> None:
+        rows.append((q, answer, evidence, passed, note))
+        self.n += 1
+        print(f"[{self.n}/{self.total}] {q.id} {'PASS' if passed else 'FAIL'}", file=sys.stderr)
+        if self.sink is None:
+            return
+        self.sink.write(
+            json.dumps(
+                {
+                    "id": q.id,
+                    "kind": q.kind,
+                    "lang": lang,
+                    "label": q.label,
+                    "question": q.text,
+                    "answer": answer,
+                    "quotes": evidence,
+                    "passed": passed,
+                    "note": note,
+                },
+                ensure_ascii=False,
+            )
+            + "\n"
+        )
+        self.sink.flush()
+
+
 async def run_suite(
     stage1_agent,
     prose_agent,
@@ -671,6 +716,7 @@ async def run_suite(
     runs: int,
     lang: str,
     prose_model: str | None,
+    recorder: _Recorder,
 ) -> list[Row]:
     rows: list[Row] = []
     for q in questions:
@@ -678,19 +724,21 @@ async def run_suite(
             try:
                 result = await ask(stage1_agent, q.text)
             except Exception as e:  # a network blip must not sink the whole suite
-                rows.append((q, "", [], False, f"error: {e}"))
+                recorder.add(rows, q, lang, "", [], False, f"error: {e}")
                 continue
             payload = result.output
             if payload is None:
-                rows.append((q, "", [], False, "no output"))
+                recorder.add(rows, q, lang, "", [], False, "no output")
                 continue
             try:
                 answer = await compose(payload, lang, prose_agent, prose_model)
             except Exception as e:
-                rows.append((q, "", [], False, f"prose error: {e}"))
+                recorder.add(rows, q, lang, "", [], False, f"prose error: {e}")
                 continue
             passed = await q.grader(conn, answer)
-            rows.append((q, _prose(answer), [qt.text for qt in answer.quotes], passed, ""))
+            recorder.add(
+                rows, q, lang, _prose(answer), [qt.text for qt in answer.quotes], passed, ""
+            )
     return rows
 
 
@@ -702,6 +750,7 @@ async def run_cross(
     questions: list[CrossQuestion],
     runs: int,
     prose_model: str | None,
+    recorder: _Recorder,
 ) -> list[Row]:
     rows: list[Row] = []
     for q in questions:
@@ -710,23 +759,31 @@ async def run_cross(
                 en = await ask(stage1_agent, q.en)
                 ru = await ask(stage1_agent, q.ru)
             except Exception as e:
-                rows.append((_as_question(q), "", [], False, f"error: {e}"))
+                recorder.add(rows, _as_question(q), "cross", "", [], False, f"error: {e}")
                 continue
             if en.output is None or ru.output is None:
-                rows.append((_as_question(q), "", [], False, "no output"))
+                recorder.add(rows, _as_question(q), "cross", "", [], False, "no output")
                 continue
             try:
                 en_answer = await compose(en.output, "en", prose_en, prose_model)
                 ru_answer = await compose(ru.output, "ru", prose_ru, prose_model)
             except Exception as e:
-                rows.append((_as_question(q), "", [], False, f"prose error: {e}"))
+                recorder.add(rows, _as_question(q), "cross", "", [], False, f"prose error: {e}")
                 continue
             passed = await _grade_cross(conn, en.output, ru.output, en_answer, ru_answer)
             note = (
                 f"EN {len(en.output.tables)} tables / {len(en.output.quotes)} quotes, "
                 f"RU {len(ru.output.tables)} tables / {len(ru.output.quotes)} quotes"
             )
-            rows.append((_as_question(q), note, [qt.text for qt in en_answer.quotes], passed, ""))
+            recorder.add(
+                rows,
+                _as_question(q),
+                "cross",
+                note,
+                [qt.text for qt in en_answer.quotes],
+                passed,
+                "",
+            )
     return rows
 
 
@@ -794,6 +851,11 @@ def parse_args() -> argparse.Namespace:
         help="stage-1 sql tool: canned queries or guarded free SELECT (text)",
     )
     parser.add_argument("--question", action="append", default=None, help="restrict to these ids")
+    parser.add_argument(
+        "--out",
+        default="evals/results.jsonl",
+        help="stream each graded row to this file as it is graded",
+    )
     parser.add_argument("--verbose", action="store_true")
     return parser.parse_args()
 
@@ -827,18 +889,36 @@ def main() -> None:
         print(f"no questions match {args.question}")
         return
 
-    with psycopg.connect(db_url) as conn:
+    total = (len(questions) + len(ru_questions) + len(cross)) * args.runs
+    with (
+        psycopg.connect(db_url) as conn,
+        open(args.out, "w", encoding="utf-8") as sink,
+    ):
+        recorder = _Recorder(total, sink)
         stage1_agent = build_agent(model=args.model, conn=conn, text_sql=args.sql == "text")
         prose_en = build_prose_agent(lang="en", model=args.prose_model)
         prose_ru = build_prose_agent(lang="ru", model=args.prose_model)
         rows = asyncio.run(
-            run_suite(stage1_agent, prose_en, conn, questions, args.runs, "en", args.prose_model)
+            run_suite(
+                stage1_agent, prose_en, conn, questions, args.runs, "en", args.prose_model, recorder
+            )
         )
         rows += asyncio.run(
-            run_suite(stage1_agent, prose_ru, conn, ru_questions, args.runs, "ru", args.prose_model)
+            run_suite(
+                stage1_agent,
+                prose_ru,
+                conn,
+                ru_questions,
+                args.runs,
+                "ru",
+                args.prose_model,
+                recorder,
+            )
         )
         rows += asyncio.run(
-            run_cross(stage1_agent, prose_en, prose_ru, conn, cross, args.runs, args.prose_model)
+            run_cross(
+                stage1_agent, prose_en, prose_ru, conn, cross, args.runs, args.prose_model, recorder
+            )
         )
     report(rows, verbose=args.verbose)
 
