@@ -83,27 +83,25 @@ export const questions: Record<Lang, { group: string; items: string[] }[]> = {
     {
       group: 'SKILLS',
       items: [
+        'What are the top 5 skills in the corpus?',
         'How many postings mention Python, and how many SQL?',
-        'How many postings mention PyTorch, and how many TensorFlow?',
-        'Which appears most often — Airflow, Docker, Kubernetes or MLflow?',
+        'Which appears more often — Docker or Kubernetes?',
       ],
     },
     {
       group: 'SALARIES',
       items: [
-        'Median USD salary by level (intern, junior, mid, senior, staff+)',
-        'Median USD salary for senior roles',
-        'Which currency has the most roles with a stated salary?',
-        'How many roles state a salary in USD?',
+        'What is the median salary by level, in USD?',
+        'What are the 10 highest-paid roles in USD?',
+        'Which currency has the most stated salaries?',
       ],
     },
     {
       group: 'ROLES',
       items: [
-        'Highest-paid roles in USD',
         'Which posting has the highest salary in USD?',
         'Find a remote MLOps engineer role and name the company',
-        'Which company posted the closest match to "LLM engineer"?',
+        'Find a remote DevOps engineer role and name the company',
       ],
     },
   ],
@@ -111,27 +109,25 @@ export const questions: Record<Lang, { group: string; items: string[] }[]> = {
     {
       group: 'НАВЫКИ',
       items: [
+        'Какие 5 навыков встречаются чаще всего?',
         'Сколько вакансий упоминают Python, а сколько SQL?',
-        'Сколько вакансий упоминают PyTorch, а сколько TensorFlow?',
-        'Какой из инструментов — Airflow, Docker, Kubernetes или MLflow — упоминается чаще всего?',
+        'Что упоминается чаще — Docker или Kubernetes?',
       ],
     },
     {
       group: 'ЗАРПЛАТЫ',
       items: [
-        'Медианная зарплата в RUB по уровню (intern, junior, mid, senior, staff+)',
-        'Какая медианная зарплата у senior-ролей в RUB?',
-        'В какой валюте указано больше всего ролей с зарплатой?',
-        'Сколько ролей указывают зарплату в RUB?',
+        'Какая медианная зарплата по уровням в RUB?',
+        'Топ-10 самых высокооплачиваемых ролей в RUB',
+        'В какой валюте указано больше всего зарплат?',
       ],
     },
     {
       group: 'РОЛИ',
       items: [
-        'Самые высокооплачиваемые роли в RUB',
         'У какой вакансии самая высокая зарплата в RUB?',
         'Найди удалённую вакансию MLOps-инженера и назови компанию',
-        'Какая компания разместила ближайшее совпадение с "LLM engineer"?',
+        'Найди удалённую вакансию DevOps-инженера и назови компанию',
       ],
     },
   ],
