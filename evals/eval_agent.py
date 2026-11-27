@@ -629,18 +629,18 @@ class CrossQuestion(NamedTuple):
 
 # The same question in two languages must use the same tools (same table
 # sources) and both languages must name the true top-1. Literal row equality
-# proved too brittle: even a compliant stage-1 model emits a different number of
-# rows per language (the EN/RU questions ask singular vs plural), so we compare
-# the set of table sources — the tool strategy — rather than the rows. The
-# company/title check (graded on the assembled Answer) is declension-proof:
-# those fields are copied from the record, not re-written in prose.
+# proved too brittle: even a compliant stage-1 model emits a different number
+# of rows per language, so we compare the set of table sources — the tool
+# strategy — rather than the rows. The company/title check (graded on the
+# assembled Answer) is declension-proof: those fields are copied from the
+# record, not re-written in prose.
 CROSS_QUESTIONS: list[CrossQuestion] = [
     CrossQuestion(
         "x2",
         "cross-language",
         "highest-salary RUB: same sources EN/RU",
         "Posting in Russia with the highest salary",
-        "Вакансии в россии с самой высокой зп",
+        "Вакансия в России с самой высокой зарплатой",
     ),
 ]
 
