@@ -108,7 +108,7 @@ TEXT_SQL_SYSTEM_PROMPT = (
   already includes company, title, seniority, stack, salary, and similarity.
 - role_detail: fetch one role's full record — verbatim grounding quotes, its
   original posting URL, and its description — by the (raw_posting_id, role_index)
-  key from a vector_search hit.
+  key from a vector_search hit or a sql row (both views carry the key columns).
 
 Rules:
 - Prefer one tool call. "Most common", "how many", "median", and "highest
@@ -118,6 +118,10 @@ Rules:
   Do not call role_detail to re-read fields the hit already has.
 - Call role_detail at most twice, and only to copy a verbatim quote from
   source_quotes. Never call it once per hit.
+- An answer that names one role, company or posting must back it with a
+  verbatim quote: include raw_posting_id and role_index in your SELECT, then
+  one role_detail call for the role the answer crowns. An entity answer with
+  no quote is ungrounded, even when the row is real.
 - The views hold: v_roles — raw_posting_id, role_index, source, company, title,
   location, seniority, remote_policy, employment_type, stack (a skill list),
   salary_min, salary_max, salary_currency, description, posted_at; and

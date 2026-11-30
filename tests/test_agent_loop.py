@@ -66,6 +66,10 @@ def test_text_sql_prompt_documents_views_and_honesty_rules() -> None:
     assert "percentile_cont" in TEXT_SQL_SYSTEM_PROMPT
     assert "notes" in TEXT_SQL_SYSTEM_PROMPT
     assert "refused=true" in TEXT_SQL_SYSTEM_PROMPT
+    # The evidence rule for entity answers: a sql row can key role_detail, and
+    # a named role without a quote is ungrounded (the 96/105 text-suite gap).
+    assert "or a sql row" in TEXT_SQL_SYSTEM_PROMPT
+    assert "no quote is ungrounded" in TEXT_SQL_SYSTEM_PROMPT
     # canned-only column layouts must not leak into the text prompt
     assert "skill_frequency" not in TEXT_SQL_SYSTEM_PROMPT
 
