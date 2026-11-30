@@ -53,9 +53,15 @@ def test_fill_placeholders_text_fact_verbatim(value: str, expected: str) -> None
         assert fill_placeholders("Top skill: {top_skill}", facts, lang) == f"Top skill: {expected}"
 
 
-def test_fill_placeholders_rejects_unknown_key() -> None:
-    with pytest.raises(ValueError):
-        fill_placeholders("{missing} roles", [Fact(key="n_roles", value=1)], "en")
+def test_fill_placeholders_drops_unknown_key() -> None:
+    # An invented key must not fail the whole answer: it drops out, the stray
+    # whitespace it leaves behind collapses, and the real facts still ship.
+    assert (
+        fill_placeholders(
+            "after {missing} comes {n_roles}", [Fact(key="n_roles", value=1604)], "en"
+        )
+        == "after comes 1,604"
+    )
 
 
 def test_prose_rejects_bare_digits() -> None:

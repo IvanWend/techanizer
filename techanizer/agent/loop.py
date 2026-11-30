@@ -1,12 +1,14 @@
 import argparse
 import asyncio
 import json
+import logging
 import os
 import re
 
 import psycopg
 from dotenv import load_dotenv
 from pydantic_ai import Agent, AgentRunResult
+from pydantic_ai.exceptions import UsageLimitExceeded
 from pydantic_ai.messages import ToolCallPart
 from pydantic_ai.settings import ModelSettings
 from pydantic_ai.tool_manager import ToolManager
@@ -25,6 +27,8 @@ from techanizer.models import resolve_model
 from techanizer.storage import role
 
 load_dotenv()
+
+logger = logging.getLogger(__name__)
 
 DEFAULT_STAGE1_MODEL = "alibaba:glm-5.3"
 DEFAULT_STAGE2_MODEL = "alibaba:qwen3.8-flash"
@@ -91,12 +95,25 @@ async def ask(agent: Agent[None, Payload], question: str) -> AgentRunResult[Payl
 
 
 async def run_prose(payload: Payload, prose_agent: Agent[None, Prose], model: str) -> Prose:
-    result = await prose_agent.run(
-        json.dumps(payload.model_dump(mode="json"), ensure_ascii=False),
-        model_settings=prose_model_settings(model),
-        usage_limits=usage_limits(),
-    )
-    if result.output is None:
+    prompt = json.dumps(payload.model_dump(mode="json"), ensure_ascii=False)
+    result: AgentRunResult[Prose] | None = None
+    for attempt in (1, 2):
+        try:
+            result = await prose_agent.run(
+                prompt,
+                model_settings=prose_model_settings(model),
+                usage_limits=usage_limits(),
+            )
+            break
+        except UsageLimitExceeded as exc:
+            # The flash prose model sporadically runs away past the output-token
+            # cap (13k tokens against a one-sentence contract); a fresh run is
+            # the cure. Other limit hits (requests, total tokens) are
+            # deterministic — retrying them only spends again.
+            if "output_tokens_limit" not in str(exc) or attempt == 2:
+                raise
+            logger.warning("prose exceeded the output-token limit, retrying once")
+    if result is None or result.output is None:
         raise ValueError("prose model returned no output")
     return result.output
 

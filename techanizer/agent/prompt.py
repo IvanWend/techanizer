@@ -236,7 +236,9 @@ Rules:
 - Write in {language}.
 - Keep it to one sentence, short and plain — no restating the tables.
 - Every number must be a placeholder of the form {{fact_key}}, where fact_key is
-  one of the keys in the payload's facts. Never write a literal digit.
+  one of the keys in the payload's facts. Never write a literal digit. Copy keys
+  exactly from the payload's facts — never a key remembered from an example or
+  another question; an invented key drops out of the sentence.
 - Cite quotes as [n] using their id.
 - If no fact supports a number you want to state, rephrase without the number.
 - Never present a table bucket whose median is absent as the highest — a missing

@@ -1,4 +1,8 @@
 import asyncio
+from types import SimpleNamespace
+
+import pytest
+from pydantic_ai.exceptions import UsageLimitExceeded
 
 from techanizer.agent.locale import REFUSAL
 from techanizer.agent.loop import (
@@ -14,6 +18,7 @@ from techanizer.agent.loop import (
     finalize_quotes,
     prose_model_settings,
     rewrite_citations,
+    run_prose,
 )
 from techanizer.agent.prompt import SYSTEM_PROMPT
 from techanizer.agent.schema import Fact, Payload, Prose, Quote, TableSpec
@@ -152,6 +157,61 @@ def test_compose_skips_prose_on_refusal() -> None:
     answer = asyncio.run(compose(Payload(refused=True), "en", RaisingProse()))  # type: ignore[arg-type]
     assert answer.refused is True
     assert answer.key_finding == REFUSAL["en"]
+
+
+def test_run_prose_retries_once_on_output_limit_runaway() -> None:
+    # A stage-2 runaway past the output-token cap is transient (13k tokens for
+    # a one-sentence contract): one fresh run, then the answer ships.
+    class RunawayOnce:
+        def __init__(self) -> None:
+            self.calls = 0
+
+        async def run(self, *_args: object, **_kwargs: object) -> object:
+            self.calls += 1
+            if self.calls == 1:
+                raise UsageLimitExceeded(
+                    "Exceeded the output_tokens_limit of 10000 (output_tokens=13259)"
+                )
+            return SimpleNamespace(output=Prose(key_finding="ok"))
+
+    agent = RunawayOnce()
+    prose = asyncio.run(run_prose(Payload(refused=False), agent, "alibaba:qwen3.8-flash"))  # type: ignore[arg-type]
+    assert prose.key_finding == "ok"
+    assert agent.calls == 2
+
+
+def test_run_prose_does_not_retry_deterministic_limits() -> None:
+    # request_limit/total_tokens overruns don't change on a retry — rerunning
+    # them only spends again, so the error surfaces on the first failure.
+    class RequestLimited:
+        def __init__(self) -> None:
+            self.calls = 0
+
+        async def run(self, *_args: object, **_kwargs: object) -> object:
+            self.calls += 1
+            raise UsageLimitExceeded("Exceeded the request_limit of 10")
+
+    agent = RequestLimited()
+    with pytest.raises(UsageLimitExceeded):
+        asyncio.run(run_prose(Payload(refused=False), agent, "alibaba:qwen3.8-flash"))  # type: ignore[arg-type]
+    assert agent.calls == 1
+
+
+def test_run_prose_gives_up_after_second_runaway() -> None:
+    class AlwaysRunaway:
+        def __init__(self) -> None:
+            self.calls = 0
+
+        async def run(self, *_args: object, **_kwargs: object) -> object:
+            self.calls += 1
+            raise UsageLimitExceeded(
+                "Exceeded the output_tokens_limit of 10000 (output_tokens=13259)"
+            )
+
+    agent = AlwaysRunaway()
+    with pytest.raises(UsageLimitExceeded):
+        asyncio.run(run_prose(Payload(refused=False), agent, "alibaba:qwen3.8-flash"))  # type: ignore[arg-type]
+    assert agent.calls == 2
 
 
 def test_fill_quote_details_attaches_link_and_description(monkeypatch) -> None:

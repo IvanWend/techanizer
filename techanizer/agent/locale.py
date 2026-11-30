@@ -1,9 +1,12 @@
+import logging
 import re
 from typing import Literal
 
 from techanizer.agent.schema import Fact, TableSource
 
 Lang = Literal["en", "ru"]
+
+logger = logging.getLogger(__name__)
 
 # Title + headers per table source, both locales. Stage 1 emits only a TableSpec
 # (kind + source + rows); assemble() attaches these labels so the same payload
@@ -69,19 +72,23 @@ def format_value(value: int | float | str, kind: str, lang: Lang) -> str:
 
 
 _PLACEHOLDER = re.compile(r"\{([^{}]*)\}")
+# Whitespace a dropped placeholder leaves behind: "{a} {b}" -> " {b}".
+_STRAY_SPACE = re.compile(r"\s{2,}")
 
 
 def fill_placeholders(prose: str, facts: list[Fact], lang: Lang) -> str:
     # Replace every {key} with its locale-formatted value. An unknown key means
-    # the stage-2 model invented a placeholder not in the payload — fail loud
-    # rather than ship a dangling brace.
+    # the stage-2 model invented a placeholder not in the payload: it drops out
+    # of the sentence (warned, never fatal) so one invented key cannot fail the
+    # whole answer — the numbers it never carried still ship.
     by_key = {f.key: f for f in facts}
 
     def sub(match: re.Match[str]) -> str:
-        key = match.group(1)
-        fact = by_key.get(key)
+        fact = by_key.get(match.group(1))
         if fact is None:
-            raise ValueError(f"unresolved placeholder {{{key}}}")
+            logger.warning("dropping invented placeholder {%s}", match.group(1))
+            return ""
         return format_value(fact.value, fact.kind, lang)
 
-    return _PLACEHOLDER.sub(sub, prose)
+    filled = _PLACEHOLDER.sub(sub, prose)
+    return _STRAY_SPACE.sub(" ", filled).strip()
