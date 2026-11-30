@@ -132,6 +132,12 @@ def run_guarded(conn, sql: str) -> list[dict[str, Any]]:
             cur.fetchall()
             cur.execute(validated)
             cols = [d.name for d in cur.description or []]
-            return [dict(zip(cols, row, strict=True)) for row in cur.fetchall()]
+            rows = [dict(zip(cols, row, strict=True)) for row in cur.fetchall()]
+            # On a connection that is already mid-transaction this block is a
+            # savepoint, and SET LOCAL outlives a released savepoint — without
+            # the reset the caller's next statement would run as ro. Error
+            # paths need no reset: the rollback undoes the SET LOCAL.
+            cur.execute("RESET ROLE")
+            return rows
     except psycopg.Error as e:
         return [{"error": f"database error: {e.diag.message_primary or e}"}]

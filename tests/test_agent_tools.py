@@ -40,6 +40,29 @@ def test_text_sql_runs_a_valid_query(eval_conn) -> None:
     assert set(rows[0]) == {"skill", "roles"}
 
 
+def test_text_sql_restores_role_on_shared_conn() -> None:
+    # Run on the owner-user connection (the app/CI user), not eval_conn: the
+    # eval DB is reached AS techanizer_ro by design, so a reset back to ro
+    # proves nothing there. Mid-transaction matters: run_guarded's SET LOCAL
+    # ROLE then rides a savepoint and outlives its release unless the tool
+    # resets — the caller's next statement would run as ro and die on
+    # permission denied outside the views (CI cascade, 2026-11-30).
+    db_url = os.environ.get("DATABASE_URL")
+    if not db_url:
+        pytest.skip("DATABASE_URL unset")
+    with psycopg.connect(db_url) as conn:
+        conn.execute("SELECT 1")  # open the transaction, as a shared conn would
+        rows = make_text_sql(conn)("SELECT skill FROM v_role_skills LIMIT 1")
+        assert "error" not in rows[0]
+        with conn.cursor() as cur:
+            cur.execute("SELECT current_user")
+            row = cur.fetchone()
+            assert row is not None and row[0] != "techanizer_ro"
+            cur.execute("SELECT count(*) FROM structured_postings")
+            row = cur.fetchone()
+            assert row is not None and row[0] > 0
+
+
 def test_text_sql_returns_errors_as_data(eval_conn) -> None:
     # A guard or database error is a row the model reads and rewrites against —
     # never an exception that burns the tool call.
