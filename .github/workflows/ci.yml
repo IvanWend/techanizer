@@ -47,6 +47,7 @@ jobs:
         run: |
           uv run python - <<'PY'
           import glob, os, psycopg
+          from techanizer.storage.semantic_layer import install
 
           files = [
               "init/001_extensions.sql",
@@ -56,6 +57,9 @@ jobs:
           with psycopg.connect(os.environ["DATABASE_URL"], autocommit=True) as conn:
               for path in files:
                   conn.execute(open(path).read())
+              # The text-SQL views live in code, not db/schema/ — a fresh CI DB
+              # has no v_roles/v_role_skills until the layer is installed.
+              install(conn)
           PY
 
       - run: uv run pytest -q
