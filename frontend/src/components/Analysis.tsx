@@ -255,9 +255,13 @@ export function Analysis({ lang }: { lang: Lang }) {
       </aside>
 
       <section className="min-w-0 flex-1 overflow-y-auto">
-        <div className="mx-auto flex min-h-full max-w-[800px] flex-col px-4 pt-8 sm:px-8">
+        <div
+          className={`mx-auto flex min-h-full max-w-[800px] flex-col px-4 sm:px-8 ${
+            empty ? 'justify-center py-10' : 'pt-8'
+          }`}
+        >
           {empty && (
-            <div className="mx-auto mt-20 max-w-[720px] text-center">
+            <div className="mx-auto max-w-[720px] text-center">
               <p className="text-[28px] font-semibold leading-[1.2] tracking-[-0.03em] text-[var(--text-primary)] [text-wrap:balance] sm:text-[34px]">
                 <span className="text-[var(--accent-text)]">{t.hero.lead}</span>
                 {t.hero.mid}
@@ -368,7 +372,7 @@ export function Analysis({ lang }: { lang: Lang }) {
           </div>
 
           {empty && (
-            <div className="mx-auto max-w-[720px] pb-8 text-center">
+            <div className="mx-auto max-w-[720px] text-center">
               {stats && (
                 <p className="mt-10 text-[12px] text-[var(--text-tertiary)]">
                   {t.windowLine(fmtCount(stats.total, lang))}
