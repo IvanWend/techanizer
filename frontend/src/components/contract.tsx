@@ -87,20 +87,28 @@ function Bars({ rows, lang }: { rows: Cell[][]; lang: Lang }) {
   }))
   const max = Math.max(1, ...data.map((d) => d.value))
   return (
-    <div className="space-y-3 p-4">
+    <div className="px-5 pb-3 pt-1">
       {data.map((row, index) => (
-        <div key={row.key} className="grid grid-cols-[20px_90px_1fr_44px] items-center gap-2">
-          <span className="font-mono text-[9px] text-[var(--text-faint)]">
+        <div
+          key={row.key}
+          className="grid min-h-10 grid-cols-[24px_104px_1fr_40px] items-center gap-3"
+        >
+          <span className="font-mono text-[11px] text-[var(--text-faint)]">
             {String(index + 1).padStart(2, '0')}
           </span>
-          <span className="truncate text-[11px] text-[var(--text-secondary)]">{row.label}</span>
-          <div className="h-1.5 overflow-hidden bg-[var(--fill-soft)]">
+          <span className="truncate text-[13.5px] font-medium text-[var(--text-secondary)]">
+            {row.label}
+          </span>
+          <div className="h-2 overflow-hidden rounded-full bg-[var(--fill-soft)]">
             <div
-              className="h-full bg-cyan-400/80"
-              style={{ width: `${Math.round((row.value / max) * 100)}%` }}
+              className="h-full rounded-full bg-[var(--accent)]"
+              style={{
+                width: `${Math.round((row.value / max) * 100)}%`,
+                opacity: index === 0 ? 1 : 0.5,
+              }}
             />
           </div>
-          <span className="text-right font-mono text-[10px] text-[var(--text-tertiary)]">
+          <span className="text-right font-mono text-[12px] text-[var(--text-secondary)]">
             {fmtInt(row.value, lang)}
           </span>
         </div>
@@ -119,7 +127,7 @@ function DataTable({ headers, rows, lang }: { headers: string[]; rows: Cell[][];
               {headers.map((header, index) => (
                 <th
                   key={`${header}-${index}`}
-                  className={`px-3 py-2 font-mono text-[9px] font-medium uppercase tracking-[0.08em] text-[var(--text-faint)] ${
+                  className={`px-3 py-1.5 font-mono text-[10px] font-medium uppercase tracking-[0.08em] text-[var(--text-faint)] ${
                     index ? 'text-right' : ''
                   }`}
                 >
@@ -135,7 +143,7 @@ function DataTable({ headers, rows, lang }: { headers: string[]; rows: Cell[][];
               {row.map((cell, cellIndex) => (
                 <td
                   key={cellIndex}
-                  className={`whitespace-nowrap px-3 py-2.5 font-mono text-[10px] ${
+                  className={`whitespace-nowrap px-3 py-2 font-mono text-[11px] ${
                     cellIndex ? 'text-right text-[var(--text-secondary)]' : 'text-[var(--text-primary)]'
                   }`}
                 >
@@ -152,9 +160,9 @@ function DataTable({ headers, rows, lang }: { headers: string[]; rows: Cell[][];
 
 function TablePanel({ table, lang }: { table: Table; lang: Lang }) {
   return (
-    <section className="border border-[var(--border)] bg-[var(--panel)]">
-      <div className="border-b border-[var(--border)] px-4 py-3">
-        <p className="text-[12px] font-semibold text-[var(--text-primary)]">{table.title}</p>
+    <section className="overflow-hidden rounded-[18px] border border-[var(--border)] bg-[var(--surface)] shadow-card">
+      <div className="border-b border-[var(--fill-soft)] px-5 py-3.5">
+        <p className="text-[14px] font-semibold text-[var(--text-primary)]">{table.title}</p>
       </div>
       {table.kind === 'bars' ? (
         <Bars rows={table.rows} lang={lang} />
@@ -174,19 +182,23 @@ function QuoteCard({ quote, lang }: { quote: Quote; lang: Lang }) {
   const stack = (quote.stack ?? []).filter((s) => typeof s === 'string')
   const shown = stack.slice(0, MAX_CHIPS)
   const hidden = stack.length - shown.length
+  const [open, close] = lang === 'ru' ? ['«', '»'] : ['“', '”']
   return (
-    <article id={`quote-${quote.id}`} className="border border-[var(--border)] bg-[var(--surface-raised)]">
-      <div className="flex items-start justify-between gap-2 p-3">
+    <article
+      id={`quote-${quote.id}`}
+      className="rounded-[16px] border border-[var(--border)] bg-[var(--surface)] shadow-card"
+    >
+      <div className="flex items-start justify-between gap-2 p-4 pb-2.5">
         <div className="min-w-0">
           <div className="flex items-center gap-2">
-            <span className="shrink-0 rounded-[3px] bg-cyan-400/15 px-1.5 py-0.5 font-mono text-[9px] text-[var(--accent-text)]">
+            <span className="shrink-0 rounded-full bg-[var(--status-bg)] px-2 py-0.5 font-mono text-[10px] text-[var(--accent-text)]">
               [{quote.id}]
             </span>
             <p className="truncate text-[12px] font-semibold text-[var(--text-primary)]">
               {quote.company ?? '—'}
             </p>
           </div>
-          <p className="mt-0.5 truncate text-[11px] text-[var(--text-secondary)]">
+          <p className="mt-0.5 truncate text-[11px] text-[var(--text-tertiary)]">
             {quote.title ?? ''}
           </p>
         </div>
@@ -195,26 +207,26 @@ function QuoteCard({ quote, lang }: { quote: Quote; lang: Lang }) {
             href={quote.url}
             target="_blank"
             rel="noopener noreferrer"
-            className="flex shrink-0 items-center gap-1 rounded-[3px] border border-[var(--border)] px-1.5 py-0.5 font-mono text-[9px] text-[var(--text-tertiary)] hover:border-cyan-400/60 hover:text-cyan-500"
+            className="flex shrink-0 items-center gap-1 rounded-full border border-[var(--border)] px-2 py-0.5 font-mono text-[10px] text-[var(--text-tertiary)] transition hover:border-[var(--accent)] hover:text-[var(--accent-text)]"
           >
             {quote.source}
             <Icon name="external" size={10} />
           </a>
         ) : (
           quote.source && (
-            <span className="shrink-0 rounded-[3px] border border-[var(--border)] px-1.5 py-0.5 font-mono text-[9px] text-[var(--text-tertiary)]">
+            <span className="shrink-0 rounded-full border border-[var(--border)] px-2 py-0.5 font-mono text-[10px] text-[var(--text-tertiary)]">
               {quote.source}
             </span>
           )
         )}
       </div>
-      <div className="space-y-2.5 border-t border-[var(--border-soft)] p-3">
+      <div className="space-y-2 border-t border-[var(--border-soft)] p-4 pt-2.5">
         {seniority && (
-          <span className="inline-block rounded-[3px] border border-[var(--border)] px-1.5 py-0.5 font-mono text-[9px] tracking-[0.04em] text-[var(--text-tertiary)]">
+          <span className="inline-block rounded-full border border-[var(--border)] px-2 py-0.5 font-mono text-[9px] tracking-[0.04em] text-[var(--text-tertiary)]">
             {seniority.toUpperCase()}
           </span>
         )}
-        <p className="font-mono text-[13px] font-medium text-[var(--text-primary)]">
+        <p className="font-mono text-[12px] font-medium text-[var(--text-primary)]">
           {salary ?? t.salaryNotStated}
         </p>
         {stack.length > 0 && (
@@ -222,25 +234,27 @@ function QuoteCard({ quote, lang }: { quote: Quote; lang: Lang }) {
             {shown.map((skill) => (
               <span
                 key={skill}
-                className="rounded-[3px] bg-[var(--fill-soft)] px-2 py-1 font-mono text-[10px] text-[var(--text-secondary)]"
+                className="rounded-full bg-[var(--fill-soft)] px-2 py-0.5 font-mono text-[10px] text-[var(--text-secondary)]"
               >
                 {skill}
               </span>
             ))}
             {hidden > 0 && (
-              <span className="rounded-[3px] px-1.5 py-1 font-mono text-[10px] text-[var(--text-tertiary)]">
+              <span className="rounded-full px-2 py-0.5 font-mono text-[10px] text-[var(--text-faint)]">
                 {t.more(hidden)}
               </span>
             )}
           </div>
         )}
         {quote.description && (
-          <p className="line-clamp-3 text-[12px] leading-5 text-[var(--text-secondary)]">
+          <p className="line-clamp-3 text-[12px] leading-5 text-[var(--text-tertiary)]">
             {quote.description}
           </p>
         )}
-        <blockquote className="border-l-2 border-[var(--border)] pl-3 text-[12px] italic leading-5 text-[var(--text-secondary)]">
-          “{quote.text}”
+        <blockquote className="text-[13.5px] leading-[1.6] text-[var(--text-secondary)]">
+          {open}
+          {quote.text}
+          {close}
         </blockquote>
       </div>
     </article>
@@ -262,7 +276,7 @@ function CitationAnchor({ href, children }: { href?: string; children?: ReactNod
       <button
         type="button"
         onClick={() => scrollToQuote(Number(match[1]))}
-        className="mx-0.5 rounded-[3px] bg-cyan-400/15 px-1 py-0.5 font-mono text-[10px] text-[var(--accent-text)] hover:bg-cyan-400/25"
+        className="mx-0.5 rounded-full bg-[var(--status-bg)] px-1.5 py-0.5 font-mono text-[10px] text-[var(--accent-text)] transition hover:opacity-75"
       >
         {children}
       </button>
@@ -283,8 +297,8 @@ export function ContractAnswer({ answer, lang }: { answer: Answer; lang: Lang })
     // A refusal is a muted scope message, not an answer: no tables or quotes.
     // key_finding carries the code-owned localized refusal text.
     return (
-      <div className="mt-6 border border-[var(--border)] bg-[var(--panel)] px-5 py-6">
-        <h1 className="text-[15px] font-medium leading-[1.4] text-[var(--text-secondary)]">
+      <div className="mt-6 rounded-[14px] border border-[var(--border)] bg-[var(--surface)] px-5 py-6 shadow-card">
+        <h1 className="text-[14px] font-medium leading-[1.4] text-[var(--text-secondary)]">
           {answer.key_finding}
         </h1>
       </div>
@@ -299,7 +313,7 @@ export function ContractAnswer({ answer, lang }: { answer: Answer; lang: Lang })
           inside it are the only citation chips (rendered as jump buttons by
           CitationAnchor); the evidence cards below carry the matching [n] as
           their scroll target. */}
-      <h1 className="text-[17px] font-semibold leading-[1.35] text-[var(--text-primary)]">
+      <h1 className="text-[16px] font-semibold leading-[1.45] text-[var(--text-primary)]">
         <Markdown
           remarkPlugins={[remarkGfm]}
           rehypePlugins={[plugin, makeCitationPlugin()]}
@@ -315,12 +329,11 @@ export function ContractAnswer({ answer, lang }: { answer: Answer; lang: Lang })
 
       {quotes.length > 0 && (
         <section>
-          <div className="mb-3">
-            <p className="font-mono text-[9px] tracking-[0.12em] text-[var(--text-faint)]">
-              {t.evidence}
-            </p>
+          <div className="mb-3 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+            <p className="text-[14px] font-semibold text-[var(--text-primary)]">{t.quotesTitle}</p>
+            <p className="text-[11px] text-[var(--text-faint)]">{t.quotesSubtitle}</p>
           </div>
-          <div className="grid gap-3">
+          <div className="grid grid-cols-[repeat(auto-fit,minmax(240px,1fr))] gap-4">
             {quotes.map((q) => (
               <QuoteCard key={q.id} quote={q} lang={lang} />
             ))}

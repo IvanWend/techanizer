@@ -10,7 +10,7 @@ export function LanguageToggle({
 }) {
   return (
     <div
-      className="flex border border-[var(--border)] bg-[var(--panel)] p-0.5"
+      className="flex overflow-hidden rounded-[12px] border border-[var(--border)] bg-[var(--surface)]"
       role="group"
       aria-label="Language"
     >
@@ -20,10 +20,10 @@ export function LanguageToggle({
           type="button"
           aria-pressed={lang === option}
           onClick={() => onChange(option)}
-          className={`h-5 px-2 font-mono text-[9px] font-semibold transition ${
+          className={`h-10 min-w-11 px-2.5 text-[11px] tracking-[0.04em] transition ${
             lang === option
-              ? 'bg-cyan-300 text-[var(--accent-contrast)]'
-              : 'text-[var(--text-tertiary)] hover:text-[var(--text-primary)]'
+              ? 'bg-[var(--accent)] font-bold text-[var(--accent-contrast)]'
+              : 'font-semibold text-[var(--text-faint)] hover:text-[var(--text-primary)]'
           }`}
         >
           {option.toUpperCase()}
@@ -46,9 +46,9 @@ export function ThemeToggle({
       type="button"
       aria-label={`Switch to ${next} theme`}
       onClick={onToggle}
-      className="flex h-7 w-7 items-center justify-center border border-[var(--border)] text-[var(--text-tertiary)] hover:border-cyan-400/40 hover:text-cyan-500"
+      className="flex h-10 w-10 items-center justify-center rounded-[12px] border border-[var(--border)] bg-[var(--surface)] text-[var(--text-tertiary)] transition hover:text-[var(--accent-text)]"
     >
-      <Icon name={theme === 'dark' ? 'sun' : 'moon'} size={14} />
+      <Icon name={theme === 'dark' ? 'sun' : 'moon'} size={16} />
     </button>
   )
 }

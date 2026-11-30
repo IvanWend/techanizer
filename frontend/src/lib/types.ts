@@ -27,6 +27,14 @@ export type Quote = {
   text: string
 }
 
+// GET /stats: corpus counters for the empty state (windowed per-source counts,
+// unfiltered last ingest).
+export type CorpusStats = {
+  sources: Record<string, number>
+  total: number
+  last_ingested_at: string | null
+}
+
 export type Answer = {
   key_finding: string
   tables: Table[]

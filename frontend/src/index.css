@@ -3,7 +3,8 @@
 
 @theme {
   --font-sans: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-  --font-mono: "IBM Plex Mono", "SFMono-Regular", Consolas, "Liberation Mono", monospace;
+  --font-mono: "JetBrains Mono", "SFMono-Regular", Consolas, "Liberation Mono", monospace;
+  --shadow-card: 0 1px 2px rgba(16, 24, 40, 0.04);
 }
 
 @layer base {
@@ -22,8 +23,8 @@
   }
 
   ::selection {
-    background: rgb(103 232 249 / 0.22);
-    color: #f7f8f4;
+    background: color-mix(in srgb, var(--accent, #22d3ee) 25%, transparent);
+    color: var(--text-primary, #d8dad5);
   }
 
   button,
@@ -40,42 +41,65 @@
 
 .theme-dark {
   color-scheme: dark;
-  --app-bg: #080a0b;
-  --surface: #0b0d0e;
-  --surface-raised: #101314;
-  --panel: #0d0f10;
-  --quote: #0a0c0d;
-  --border: rgb(255 255 255 / 0.09);
-  --border-soft: rgb(255 255 255 / 0.06);
-  --fill-soft: rgb(255 255 255 / 0.055);
-  --fill-hover: rgb(255 255 255 / 0.035);
+  --app-bg: #0b0e0f;
+  --surface: #101415;
+  --surface-raised: #151a1c;
+  --panel: #101415;
+  --quote: #151a1c;
+  --border: #232a2c;
+  --border-soft: #1b2123;
+  --fill-soft: #1c2224;
+  --fill-hover: #1a2022;
   --text-primary: #e8eae5;
-  --text-secondary: #a3a8a4;
-  --text-tertiary: #747a76;
-  --text-faint: #525855;
-  --accent-contrast: #071012;
-  --accent-text: #67e8f9;
+  --text-secondary: #c6cbc7;
+  --text-tertiary: #8a928d;
+  --text-faint: #747a76;
+  --text-quiet: #7e8683;
+  --accent: #22d3ee;
+  --accent-contrast: #04202a;
+  --accent-text: #22d3ee;
+  --accent-link: #67e8f9;
+  --status-bg: rgb(34 211 238 / 0.12);
   --scroll-thumb: #2e3331;
 }
 
 .theme-light {
   color-scheme: light;
-  --app-bg: #f4f5f2;
+  --app-bg: #fafaf9;
   --surface: #ffffff;
-  --surface-raised: #f8f9f6;
-  --panel: #fbfcf9;
-  --quote: #f1f3ef;
-  --border: rgb(17 24 22 / 0.14);
-  --border-soft: rgb(17 24 22 / 0.08);
-  --fill-soft: rgb(17 24 22 / 0.06);
-  --fill-hover: rgb(17 24 22 / 0.045);
-  --text-primary: #151917;
-  --text-secondary: #4f5853;
-  --text-tertiary: #68716c;
-  --text-faint: #8a928d;
-  --accent-contrast: #071012;
-  --accent-text: #087f8c;
-  --scroll-thumb: #b7bdb9;
+  --surface-raised: #ffffff;
+  --panel: #ffffff;
+  --quote: #ffffff;
+  --border: #e4e4e1;
+  --border-soft: #ecece9;
+  --fill-soft: #f0f0ee;
+  --fill-hover: #efefec;
+  --text-primary: #0f0f0e;
+  --text-secondary: #1a1a18;
+  --text-tertiary: #55554f;
+  --text-faint: #6b6b66;
+  --text-quiet: #8a8a84;
+  --accent: #22d3ee;
+  --accent-contrast: #04202a;
+  --accent-text: #0e7490;
+  --accent-link: #0b6478;
+  --status-bg: #e6fafd;
+  --scroll-thumb: #c9c9c4;
+}
+
+/* Source-count badges: a placeholder pill pulses until /stats lands (Phase 2),
+   then the real count keeps the same pulse. */
+@keyframes badge-pulse {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.4;
+  }
+}
+.badge-pulse {
+  animation: badge-pulse 2s ease-in-out infinite;
 }
 
 /* The agent answer is markdown. The typography plugin supplies spacing and
