@@ -1,7 +1,6 @@
 import Markdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import type { ReactNode } from 'react'
-import { Icon } from './Icon'
 import { ui, type Lang } from '../lib/i18n'
 import { makeCitationPlugin, makeHighlightPlugin } from '../lib/highlight'
 import type { Answer, Cell, Quote, Table } from '../lib/types'
@@ -188,7 +187,7 @@ function QuoteCard({ quote, lang }: { quote: Quote; lang: Lang }) {
       id={`quote-${quote.id}`}
       className="rounded-[16px] border border-[var(--border)] bg-[var(--surface)] shadow-card"
     >
-      <div className="flex items-start justify-between gap-2 p-4 pb-2.5">
+      <div className="p-4 pb-2.5">
         <div className="min-w-0">
           <div className="flex items-center gap-2">
             <span className="shrink-0 rounded-full bg-[var(--status-bg)] px-2 py-0.5 font-mono text-[10px] text-[var(--accent-text)]">
@@ -202,23 +201,6 @@ function QuoteCard({ quote, lang }: { quote: Quote; lang: Lang }) {
             {quote.title ?? ''}
           </p>
         </div>
-        {quote.url ? (
-          <a
-            href={quote.url}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="flex shrink-0 items-center gap-1 rounded-full border border-[var(--border)] px-2 py-0.5 font-mono text-[10px] text-[var(--text-tertiary)] transition hover:border-[var(--accent)] hover:text-[var(--accent-text)]"
-          >
-            {quote.source}
-            <Icon name="external" size={10} />
-          </a>
-        ) : (
-          quote.source && (
-            <span className="shrink-0 rounded-full border border-[var(--border)] px-2 py-0.5 font-mono text-[10px] text-[var(--text-tertiary)]">
-              {quote.source}
-            </span>
-          )
-        )}
       </div>
       <div className="space-y-2 border-t border-[var(--border-soft)] p-4 pt-2.5">
         {seniority && (
@@ -329,10 +311,7 @@ export function ContractAnswer({ answer, lang }: { answer: Answer; lang: Lang })
 
       {quotes.length > 0 && (
         <section>
-          <div className="mb-3 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-            <p className="text-[14px] font-semibold text-[var(--text-primary)]">{t.quotesTitle}</p>
-            <p className="text-[11px] text-[var(--text-faint)]">{t.quotesSubtitle}</p>
-          </div>
+          <p className="mb-3 text-[14px] font-semibold text-[var(--text-primary)]">{t.quotesTitle}</p>
           <div className="grid grid-cols-[repeat(auto-fit,minmax(240px,1fr))] gap-4">
             {quotes.map((q) => (
               <QuoteCard key={q.id} quote={q} lang={lang} />

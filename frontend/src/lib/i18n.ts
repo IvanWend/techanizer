@@ -23,7 +23,6 @@ type Messages = {
   errorHint: string
   // Contract render chrome.
   quotesTitle: string
-  quotesSubtitle: string
   salaryNotStated: string
   perMonth: string
   more: (n: number) => string
@@ -70,7 +69,6 @@ const en: Messages = {
   errorTitle: 'Something went wrong',
   errorHint: 'The query could not be completed. Try again.',
   quotesTitle: 'Quotes from postings',
-  quotesSubtitle: 'verbatim, linked to the original',
   salaryNotStated: 'Salary not stated',
   perMonth: '/mo',
   more: (n) => `+${n} more`,
@@ -99,7 +97,6 @@ const ru: Messages = {
   errorTitle: 'Что-то пошло не так',
   errorHint: 'Не удалось выполнить запрос. Попробуйте ещё раз.',
   quotesTitle: 'Цитаты из вакансий',
-  quotesSubtitle: 'дословно, со ссылкой на оригинал',
   salaryNotStated: 'Зарплата не указана',
   perMonth: '/мес',
   more: (n) => `+${n} ещё`,
