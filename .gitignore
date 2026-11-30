@@ -19,6 +19,7 @@ opencode.json
 evals/candidates_*.json
 # Working copies carry raw_text; only evals/gold_labeled.json is committed.
 evals/gold_*_candidates.json
+evals/results_*.jsonl
 experiments/*
 
 # Tooling caches
