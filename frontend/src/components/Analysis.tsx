@@ -316,12 +316,6 @@ export function Analysis({ lang }: { lang: Lang }) {
             </div>
           ) : answer !== null ? (
             <>
-              <div className="mt-7">
-                <span className="inline-flex items-center gap-2 rounded-full bg-[var(--status-bg)] px-3 py-1 text-[11px] font-semibold text-[var(--accent-link)]">
-                  <span className="h-1.5 w-1.5 rounded-full bg-[var(--accent-text)]" />
-                  {t.complete}
-                </span>
-              </div>
               {steps.length > 0 && !answer.refused && (
                 <details
                   open

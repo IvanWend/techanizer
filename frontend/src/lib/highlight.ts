@@ -124,46 +124,25 @@ export function makeHighlightPlugin(terms: string[]): () => (tree: HastNode) => 
   }
 }
 
-// Rehype plugin that turns [n] citation markers in the answer sentence into
-// <a href="#quote-N"> elements. The sentence is the only prose that carries
-// [n] (the output contract), and contract.tsx maps the anchor to the
-// smooth-scroll citation button — one citation rendered once, inline and
-// clickable, instead of the old separate chip row repeating it.
-const CITE_SPLIT = /\[(\d+)\]/g
+// Rehype plugin that strips [n] citation markers from the answer sentence.
+// The backend still emits them (the output contract and its graders rely on
+// them); the user cut the visible chips as noise (2026-11-30), so the display
+// drops them here — the quote cards below remain the evidence, unnumbered.
+// The marker and the space before it go together so "word [1]." reads "word."
+const CITE_RE = /\s*\[\d+\]/g
 
-function citeNode(node: HastNode): void {
+function stripCitations(node: HastNode): void {
   if (node.tagName && SKIP_TAGS.has(node.tagName)) return
   if (node.type === 'text' && typeof node.value === 'string') {
-    // split with a capture group alternates plain text and the captured
-    // digits, so even indices are prose and odd indices are citation numbers.
-    const parts = node.value.split(CITE_SPLIT)
-    if (parts.length === 1) return
-    const children: HastNode[] = []
-    for (let i = 0; i < parts.length; i++) {
-      if (i % 2 === 0) {
-        if (parts[i] !== '') children.push({ type: 'text', value: parts[i] })
-      } else {
-        children.push({
-          type: 'element',
-          tagName: 'a',
-          properties: { href: `#quote-${parts[i]}` },
-          children: [{ type: 'text', value: `[${parts[i]}]` }],
-        })
-      }
-    }
-    if (children.length === 0) return
-    node.type = 'element'
-    node.tagName = 'span'
-    node.properties = {}
-    node.children = children
+    node.value = node.value.replace(CITE_RE, '')
     return
   }
-  if (node.children) for (const child of node.children) citeNode(child)
+  if (node.children) for (const child of node.children) stripCitations(child)
 }
 
 export function makeCitationPlugin(): () => (tree: HastNode) => void {
   // Two-layer shape: react-markdown CALLS each rehypePlugins entry (the
   // attacher) to get the transformer — returning the transformer directly
   // made unified invoke it with undefined options and crash the render.
-  return () => (tree) => citeNode(tree)
+  return () => (tree) => stripCitations(tree)
 }

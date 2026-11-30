@@ -1,6 +1,7 @@
 import Markdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import type { ReactNode } from 'react'
+import { Icon } from './Icon'
 import { ui, type Lang } from '../lib/i18n'
 import { makeCitationPlugin, makeHighlightPlugin } from '../lib/highlight'
 import type { Answer, Cell, Quote, Table } from '../lib/types'
@@ -184,23 +185,34 @@ function QuoteCard({ quote, lang }: { quote: Quote; lang: Lang }) {
   const [open, close] = lang === 'ru' ? ['«', '»'] : ['“', '”']
   return (
     <article
-      id={`quote-${quote.id}`}
       className="rounded-[16px] border border-[var(--border)] bg-[var(--surface)] shadow-card"
     >
-      <div className="p-4 pb-2.5">
+      <div className="flex items-start justify-between gap-2 p-4 pb-2.5">
         <div className="min-w-0">
-          <div className="flex items-center gap-2">
-            <span className="shrink-0 rounded-full bg-[var(--status-bg)] px-2 py-0.5 font-mono text-[10px] text-[var(--accent-text)]">
-              [{quote.id}]
-            </span>
-            <p className="truncate text-[12px] font-semibold text-[var(--text-primary)]">
-              {quote.company ?? '—'}
-            </p>
-          </div>
+          <p className="truncate text-[12px] font-semibold text-[var(--text-primary)]">
+            {quote.company ?? '—'}
+          </p>
           <p className="mt-0.5 truncate text-[11px] text-[var(--text-tertiary)]">
             {quote.title ?? ''}
           </p>
         </div>
+        {quote.url ? (
+          <a
+            href={quote.url}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="flex shrink-0 items-center gap-1 rounded-full border border-[var(--border)] px-2 py-0.5 font-mono text-[10px] text-[var(--text-tertiary)] transition hover:border-[var(--accent)] hover:text-[var(--accent-text)]"
+          >
+            {quote.source}
+            <Icon name="external" size={10} />
+          </a>
+        ) : (
+          quote.source && (
+            <span className="shrink-0 rounded-full border border-[var(--border)] px-2 py-0.5 font-mono text-[10px] text-[var(--text-tertiary)]">
+              {quote.source}
+            </span>
+          )
+        )}
       </div>
       <div className="space-y-2 border-t border-[var(--border-soft)] p-4 pt-2.5">
         {seniority && (
@@ -243,27 +255,9 @@ function QuoteCard({ quote, lang }: { quote: Quote; lang: Lang }) {
   )
 }
 
-function scrollToQuote(id: number) {
-  document.getElementById(`quote-${id}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' })
-}
-
-// The citation plugin emits <a href="#quote-N"> for each [n] in the sentence;
-// mapped here so the marker scrolls to its evidence card (the anchor renders
-// as a small button, styled like the old chip). A real link passes through
-// unchanged.
-function CitationAnchor({ href, children }: { href?: string; children?: ReactNode }) {
-  const match = /^#quote-(\d+)$/.exec(href ?? '')
-  if (match) {
-    return (
-      <button
-        type="button"
-        onClick={() => scrollToQuote(Number(match[1]))}
-        className="mx-0.5 rounded-full bg-[var(--status-bg)] px-1.5 py-0.5 font-mono text-[10px] text-[var(--accent-text)] transition hover:opacity-75"
-      >
-        {children}
-      </button>
-    )
-  }
+// Prose links open in a new tab. The [n] citation markers never reach here —
+// makeCitationPlugin strips them from the sentence upstream.
+function ProseLink({ href, children }: { href?: string; children?: ReactNode }) {
   return (
     <a href={href} target="_blank" rel="noopener noreferrer">
       {children}
@@ -291,15 +285,14 @@ export function ContractAnswer({ answer, lang }: { answer: Answer; lang: Lang })
   return (
     <div className="mt-6 space-y-8">
       {/* One sentence, one duty (output-contract v2): the headline/key_finding
-          pair collapsed — this is now the whole answer prose. The [n] markers
-          inside it are the only citation chips (rendered as jump buttons by
-          CitationAnchor); the evidence cards below carry the matching [n] as
-          their scroll target. */}
+          pair collapsed — this is now the whole answer prose. The backend's [n]
+          markers are stripped by makeCitationPlugin (display chrome the user
+          cut); the quote cards below are the evidence, unnumbered. */}
       <h1 className="text-[16px] font-semibold leading-[1.45] text-[var(--text-primary)]">
         <Markdown
           remarkPlugins={[remarkGfm]}
           rehypePlugins={[plugin, makeCitationPlugin()]}
-          components={{ a: CitationAnchor }}
+          components={{ a: ProseLink }}
         >
           {answer.key_finding}
         </Markdown>

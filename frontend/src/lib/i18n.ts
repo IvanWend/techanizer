@@ -12,7 +12,6 @@ type Messages = {
   defaultQuery: string
   run: string
   cancel: string
-  complete: string
   thinking: string
   // Hero statement, three spans: accent lead, plain middle, quiet tail.
   hero: { lead: string; mid: string; tail: string }
@@ -56,7 +55,6 @@ const en: Messages = {
   defaultQuery: 'Which skills appear in the most roles?',
   run: 'Run query',
   cancel: 'Stop',
-  complete: 'Analysis ready',
   thinking: 'Thinking…',
   hero: {
     lead: 'AI agent',
@@ -72,7 +70,7 @@ const en: Messages = {
   salaryNotStated: 'Salary not stated',
   perMonth: '/mo',
   more: (n) => `+${n} more`,
-  traceTitle: 'Agent analysis trace',
+  traceTitle: 'Agent analysis',
   stepCount: (n) => `${n} step${n === 1 ? '' : 's'}`,
   results: (n) => `${n} results`,
   noMatch: 'no match',
@@ -84,7 +82,6 @@ const ru: Messages = {
   defaultQuery: 'Какие навыки упоминаются в наибольшем числе ролей?',
   run: 'Запустить',
   cancel: 'Стоп',
-  complete: 'Анализ готов',
   thinking: 'Анализируем…',
   hero: {
     lead: 'AI-агент',
@@ -100,7 +97,7 @@ const ru: Messages = {
   salaryNotStated: 'Зарплата не указана',
   perMonth: '/мес',
   more: (n) => `+${n} ещё`,
-  traceTitle: 'Ход анализа агента',
+  traceTitle: 'Agent analysis',
   stepCount: ruSteps,
   results: (n) => `${n} результатов`,
   noMatch: 'совпадений нет',
