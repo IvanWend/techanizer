@@ -104,6 +104,9 @@ export function Analysis({ lang }: { lang: Lang }) {
   const [railOpen, setRailOpen] = useState(true)
   const [lastRun, setLastRun] = useState<string | null>(null)
   const [stats, setStats] = useState<CorpusStats | null>(null)
+  // Phase gate for the composer: on the empty landing page it sits inside the
+  // hero, otherwise it docks to the bottom of the pane.
+  const empty = !streaming && answer === null && error === null
   const controllerRef = useRef<AbortController | null>(null)
   const previousLang = useRef(lang)
 
@@ -252,45 +255,16 @@ export function Analysis({ lang }: { lang: Lang }) {
       </aside>
 
       <section className="min-w-0 flex-1 overflow-y-auto">
-        <div className="mx-auto max-w-[800px] px-4 py-8 sm:px-8">
-          <div className="flex h-13 items-center gap-3 rounded-[16px] border border-[var(--border)] bg-[var(--surface)] pl-4 pr-2 shadow-card focus-within:border-[var(--accent)]">
-            <span className="shrink-0 text-[var(--text-faint)]">
-              <Icon name="search" size={16} />
-            </span>
-            <input
-              aria-label={t.ask}
-              className="h-10 min-w-0 flex-1 bg-transparent text-[14px] text-[var(--text-primary)] outline-none placeholder:text-[var(--text-faint)]"
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter' && !e.shiftKey) {
-                  e.preventDefault()
-                  run(query)
-                }
-              }}
-              placeholder={t.ask}
-            />
-            {streaming ? (
-              <button
-                type="button"
-                className="flex h-10 shrink-0 items-center gap-2 rounded-[12px] border border-[var(--border)] px-3.5 text-[11px] font-semibold text-[var(--text-secondary)] transition hover:text-[var(--text-primary)]"
-                onClick={cancel}
-              >
-                {t.cancel}
-                <Icon name="close" size={12} />
-              </button>
-            ) : (
-              <button
-                type="button"
-                aria-label={t.run}
-                className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[12px] bg-[var(--accent)] text-[var(--accent-contrast)] transition hover:opacity-90 disabled:opacity-60"
-                disabled={!query.trim()}
-                onClick={() => run(query)}
-              >
-                <Icon name="arrow" size={16} />
-              </button>
-            )}
-          </div>
+        <div className="mx-auto flex min-h-full max-w-[800px] flex-col px-4 pt-8 sm:px-8">
+          {empty && (
+            <div className="mx-auto mt-20 max-w-[720px] text-center">
+              <p className="text-[28px] font-semibold leading-[1.2] tracking-[-0.03em] text-[var(--text-primary)] [text-wrap:balance] sm:text-[34px]">
+                <span className="text-[var(--accent-text)]">{t.hero.lead}</span>
+                {t.hero.mid}
+                <span className="text-[var(--text-quiet)]">{t.hero.tail}</span>
+              </p>
+            </div>
+          )}
 
           {streaming && answer === null && error === null ? (
             <div className="flex min-h-[50vh] flex-col items-center justify-center gap-4 py-8 text-center">
@@ -342,15 +316,61 @@ export function Analysis({ lang }: { lang: Lang }) {
               )}
               <ContractAnswer answer={answer} lang={lang} />
             </>
-          ) : (
-            <div className="mx-auto mt-20 max-w-[720px] text-center">
-              <p className="text-[28px] font-semibold leading-[1.2] tracking-[-0.03em] text-[var(--text-primary)] [text-wrap:balance] sm:text-[34px]">
-                <span className="text-[var(--accent-text)]">{t.hero.lead}</span>
-                {t.hero.mid}
-                <span className="text-[var(--text-quiet)]">{t.hero.tail}</span>
-              </p>
+          ) : null}
+
+          {/* Same element in every phase so the input keeps focus and value
+              across phase changes; only the wrapper moves. */}
+          <div
+            className={
+              empty
+                ? 'mx-auto mt-8 w-full max-w-[720px]'
+                : 'sticky bottom-0 z-10 -mx-4 mt-auto border-t border-[var(--border-soft)] bg-[var(--app-bg)] px-4 pb-4 pt-3 sm:-mx-8 sm:px-8'
+            }
+          >
+            <div className="flex h-13 items-center gap-3 rounded-[16px] border border-[var(--border)] bg-[var(--surface)] pl-4 pr-2 shadow-card focus-within:border-[var(--accent)]">
+              <span className="shrink-0 text-[var(--text-faint)]">
+                <Icon name="search" size={16} />
+              </span>
+              <input
+                aria-label={t.ask}
+                className="h-10 min-w-0 flex-1 bg-transparent text-[14px] text-[var(--text-primary)] outline-none placeholder:text-[var(--text-faint)]"
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' && !e.shiftKey) {
+                    e.preventDefault()
+                    run(query)
+                  }
+                }}
+                placeholder={t.ask}
+              />
+              {streaming ? (
+                <button
+                  type="button"
+                  className="flex h-10 shrink-0 items-center gap-2 rounded-[12px] border border-[var(--border)] px-3.5 text-[11px] font-semibold text-[var(--text-secondary)] transition hover:text-[var(--text-primary)]"
+                  onClick={cancel}
+                >
+                  {t.cancel}
+                  <Icon name="close" size={12} />
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  aria-label={t.run}
+                  className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[12px] bg-[var(--accent)] text-[var(--accent-contrast)] transition hover:opacity-90 disabled:opacity-60"
+                  disabled={!query.trim()}
+                  onClick={() => run(query)}
+                >
+                  <Icon name="arrow" size={16} />
+                </button>
+              )}
+            </div>
+          </div>
+
+          {empty && (
+            <div className="mx-auto max-w-[720px] pb-8 text-center">
               {stats && (
-                <p className="mt-12 text-[12px] text-[var(--text-tertiary)]">
+                <p className="mt-10 text-[12px] text-[var(--text-tertiary)]">
                   {t.windowLine(fmtCount(stats.total, lang))}
                 </p>
               )}

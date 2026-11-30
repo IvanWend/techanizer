@@ -97,7 +97,7 @@ const ru: Messages = {
   salaryNotStated: 'Зарплата не указана',
   perMonth: '/мес',
   more: (n) => `+${n} ещё`,
-  traceTitle: 'Agent analysis',
+  traceTitle: 'Анализ агента',
   stepCount: ruSteps,
   results: (n) => `${n} результатов`,
   noMatch: 'совпадений нет',

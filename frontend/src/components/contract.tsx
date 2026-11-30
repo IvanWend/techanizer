@@ -175,6 +175,13 @@ function TablePanel({ table, lang }: { table: Table; lang: Lang }) {
   )
 }
 
+// Stage 2 sometimes quotes the title verbatim; rendered under the title line
+// that reads as a duplicate, not evidence — hide it (2026-11-30 review).
+function degenerateQuote(quote: Quote): boolean {
+  const text = quote.text.trim().toLowerCase()
+  return [quote.title, quote.company].some((f) => !!f && text === f.trim().toLowerCase())
+}
+
 function QuoteCard({ quote, lang }: { quote: Quote; lang: Lang }) {
   const t = ui[lang]
   const salary = salaryLine(quote, lang, t.perMonth)
@@ -240,16 +247,20 @@ function QuoteCard({ quote, lang }: { quote: Quote; lang: Lang }) {
             )}
           </div>
         )}
+        {/* description renders muted and clamped: cutting it entirely made the
+            card read as missing text (2026-11-30 review). */}
         {quote.description && (
-          <p className="line-clamp-3 text-[12px] leading-5 text-[var(--text-tertiary)]">
+          <p className="line-clamp-3 text-[11.5px] leading-[1.65] text-[var(--text-faint)]">
             {quote.description}
           </p>
         )}
-        <blockquote className="text-[13.5px] leading-[1.6] text-[var(--text-secondary)]">
-          {open}
-          {quote.text}
-          {close}
-        </blockquote>
+        {!degenerateQuote(quote) && (
+          <blockquote className="line-clamp-4 text-[13.5px] leading-[1.6] text-[var(--text-secondary)]">
+            {open}
+            {quote.text}
+            {close}
+          </blockquote>
+        )}
       </div>
     </article>
   )
@@ -288,7 +299,7 @@ export function ContractAnswer({ answer, lang }: { answer: Answer; lang: Lang })
           pair collapsed — this is now the whole answer prose. The backend's [n]
           markers are stripped by makeCitationPlugin (display chrome the user
           cut); the quote cards below are the evidence, unnumbered. */}
-      <h1 className="text-[16px] font-semibold leading-[1.45] text-[var(--text-primary)]">
+      <h1 className="text-[16px] font-semibold leading-[1.6] text-[var(--text-primary)] [text-wrap:pretty] [&_li+li]:mt-1 [&_p+p]:mt-3 [&_ul]:mt-2">
         <Markdown
           remarkPlugins={[remarkGfm]}
           rehypePlugins={[plugin, makeCitationPlugin()]}
@@ -303,8 +314,10 @@ export function ContractAnswer({ answer, lang }: { answer: Answer; lang: Lang })
       ))}
 
       {quotes.length > 0 && (
-        <section>
-          <p className="mb-3 text-[14px] font-semibold text-[var(--text-primary)]">{t.quotesTitle}</p>
+        <section className="border-t border-[var(--border-soft)] pt-6">
+          <p className="mb-4 text-[11px] font-semibold uppercase tracking-[0.08em] text-[var(--text-faint)]">
+            {t.quotesTitle}
+          </p>
           <div className="grid grid-cols-[repeat(auto-fit,minmax(240px,1fr))] gap-4">
             {quotes.map((q) => (
               <QuoteCard key={q.id} quote={q} lang={lang} />
