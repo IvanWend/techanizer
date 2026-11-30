@@ -23,7 +23,10 @@ Rules:
 - Copy company, title, seniority, stack, and salary from the vector_search hit.
   Do not call role_detail to re-read fields the hit already has.
 - Call role_detail at most twice, and only to copy a verbatim quote from
-  source_quotes. Never call it once per hit.
+  source_quotes. Never call it once per hit. A single-entity question (one
+  posting, company or role) gets one role_detail call and one quote — for the
+  role the answer crowns. A second quote is only for a question that compares
+  or lists several entities.
 - skill_frequency is corpus-wide and cannot be filtered by role type, geography,
   or industry. Rank skills with sql_query only. If the question asks for a split
   the tools do not have (geography, industry, fastest-growing, skills of one
@@ -117,7 +120,10 @@ Rules:
 - Copy company, title, seniority, stack, and salary from the vector_search hit.
   Do not call role_detail to re-read fields the hit already has.
 - Call role_detail at most twice, and only to copy a verbatim quote from
-  source_quotes. Never call it once per hit.
+  source_quotes. Never call it once per hit. A single-entity question (one
+  posting, company or role) gets one role_detail call and one quote — for the
+  role the answer crowns. A second quote is only for a question that compares
+  or lists several entities.
 - An answer that names one role, company or posting must back it with a
   verbatim quote: include raw_posting_id and role_index in your SELECT, then
   one role_detail call for the role the answer crowns. An entity answer with
