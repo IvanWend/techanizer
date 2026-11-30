@@ -2,6 +2,7 @@ import asyncio
 import json
 import os
 from collections.abc import AsyncIterator
+from contextlib import nullcontext
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any, cast
@@ -21,6 +22,7 @@ from techanizer.agent.locale import REFUSAL, Lang
 from techanizer.agent.schema import Answer, Payload, Prose, Quote, Table, TableSpec
 from techanizer.serving.api_key import ApiKey
 from techanizer.serving.app import app, create_app
+from techanizer.serving.rate_limit import RateLimiter
 from techanizer.serving.sse import log_error_detail, sse_event, stream_answer, summarize_tool_result
 
 # Payload values come from the corpus, not invention: gold_40_candidates.json
@@ -278,6 +280,24 @@ def test_health() -> None:
         response = client.get("/health")
     assert response.status_code == 200
     assert response.json() == {"status": "ok"}
+
+
+def test_stats_is_public(monkeypatch: pytest.MonkeyPatch) -> None:
+    # /stats answers even with a key set and a one-request limiter exhausted:
+    # the counters are public. corpus_stats/_connect stubbed to stay offline.
+    expected = {
+        "sources": {"hn": 1234, "remotive": 567},
+        "total": 1801,
+        "last_ingested_at": "2026-11-30T06:00:00+00:00",
+    }
+    monkeypatch.setattr("techanizer.serving.app._connect", lambda: nullcontext(None))
+    monkeypatch.setattr("techanizer.serving.app.corpus_stats", lambda conn: expected)
+    limiter = RateLimiter(max_requests=1, window_seconds=60)
+    with TestClient(create_app(rate_limiter=limiter, api_key=ApiKey("secret"))) as client:
+        assert client.post("/ask", json={"question": "hi"}).status_code == 401
+        response = client.get("/stats")
+    assert response.status_code == 200
+    assert response.json() == expected
 
 
 def test_ask_requires_query() -> None:

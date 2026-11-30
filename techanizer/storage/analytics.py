@@ -68,6 +68,34 @@ WINDOW_SQL = (
     "OR r.posted_at >= now() - make_interval(days => %(days)s))"
 )
 
+CORPUS_STATS_SQL = f"""
+SELECT r.source, count(*) AS n
+FROM structured_postings s
+JOIN raw_postings r ON r.id = s.raw_posting_id
+WHERE {WINDOW_SQL}
+GROUP BY 1
+"""
+
+
+def corpus_stats(conn) -> dict[str, object]:
+    """Per-source counts inside the agent window, for the UI's empty state.
+
+    last_ingested_at is unfiltered: it answers "when did we last run", not
+    "what is in the window".
+    """
+    with conn.cursor() as cur:
+        cur.execute(CORPUS_STATS_SQL, {"days": WINDOW_DAYS})
+        sources = {source: n for source, n in cur.fetchall()}
+        cur.execute("SELECT max(ingested_at) FROM raw_postings")
+        row = cur.fetchone()
+    last = row[0] if row else None
+    return {
+        "sources": sources,
+        "total": sum(sources.values()),
+        "last_ingested_at": last.isoformat() if last is not None else None,
+    }
+
+
 SKILL_FREQUENCY_SQL = f"""
 SELECT unnest(s.stack) AS skill,
        count(*) AS roles,

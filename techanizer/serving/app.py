@@ -16,6 +16,7 @@ from techanizer.serving.api_key import ApiKey
 from techanizer.serving.query_log import log_ask
 from techanizer.serving.rate_limit import RateLimiter
 from techanizer.serving.sse import error_message, sse_event, stream_answer
+from techanizer.storage.analytics import corpus_stats
 
 load_dotenv()
 
@@ -81,6 +82,13 @@ def create_app(
     @app.get("/health")
     def health():
         return {"status": "ok"}
+
+    # Public corpus counters for the empty state: non-sensitive, so no key or
+    # rate limiter (ui_test/BRIEF.md, Phase 2).
+    @app.get("/stats")
+    def stats():
+        with _connect() as conn:
+            return corpus_stats(conn)
 
     @app.get("/ask", dependencies=[Depends(rate_limiter), Depends(api_key)])
     def ask_get(q: str, lang: Lang = "en"):

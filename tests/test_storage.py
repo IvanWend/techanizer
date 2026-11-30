@@ -14,6 +14,7 @@ from techanizer.storage.analytics import (
     MonthSalary,
     MonthSkill,
     TopSalary,
+    corpus_stats,
     monthly_salary,
     monthly_skill_frequency,
     rank_top_salaries,
@@ -358,6 +359,17 @@ def _min_month(conn) -> date:
         row = cur.fetchone()
         assert row is not None and row[0] is not None
         return cast(date, row[0])
+
+
+def test_corpus_stats_shape(eval_conn) -> None:
+    stats = corpus_stats(eval_conn)
+    sources = cast(dict[str, int], stats["sources"])
+    # The eval role serves its whole frozen corpus, so every source with rows
+    # appears; codes are the DB CHECK set, total is the sum, ingest ts present.
+    assert sources and set(sources) <= {"hn", "remotive", "web3", "habr"}
+    assert all(n > 0 for n in sources.values())
+    assert stats["total"] == sum(sources.values())
+    assert stats["last_ingested_at"] is not None
 
 
 def test_monthly_skill_frequency_shape(eval_conn) -> None:
