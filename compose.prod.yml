@@ -33,6 +33,8 @@ services:
       ALIBABA_API_KEY: ${ALIBABA_API_KEY:?set ALIBABA_API_KEY in .env}
       RATE_LIMIT_MAX: ${RATE_LIMIT_MAX:-10}
       RATE_LIMIT_WINDOW_SECONDS: ${RATE_LIMIT_WINDOW_SECONDS:-60}
+      # Text mode earned 104/105 (2026-11-30); default stays canned.
+      AGENT_SQL_MODE: ${AGENT_SQL_MODE:-canned}
     depends_on:
       db:
         condition: service_healthy
