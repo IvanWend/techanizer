@@ -6,9 +6,10 @@ Web3.career, and Habr Career — extracts them into structured, searchable recor
 with verbatim grounding quotes, and answers free-text questions about the corpus
 through a tool-calling agent.
 
-The source is published to read — architecture, models, and evals. Running it
-from source is not supported; the app is live at
-[techanizer.tech](https://techanizer.tech).
+The source is published to read — architecture, models, evals, and the key
+engineering decisions with their measured outcomes
+(`docs/decisions_card.md`). Running it from source is not supported; the app
+is live at [techanizer.tech](https://techanizer.tech).
 
 ## Architecture
 
@@ -70,11 +71,10 @@ live board.
 |---|---|---|
 | Extraction (40 gold-labeled postings) | micro accuracy, exact-match | 87.3% |
 | Grounding audit (12,598 values) | verbatim | 97% |
-| Agent, canned queries (35 questions × 3 runs) | pass rate | 93% (98/105) |
-| Agent, text-to-SQL (35 questions × 3 runs) | pass rate | 99% (104/105) |
+| Agent, canned queries (35 questions × 3 runs) | pass rate | 93% |
+| Agent, text-to-SQL (35 questions × 3 runs) | pass rate | 99% |
 | Retrieval (12 labeled queries, hybrid RRF) | MRR / precision@10 | 100% / 92% |
 | Retrieval, bge-m3 baseline | MRR / precision@10 | 96% / 73% |
-| Tests | unit / contract / serving / integration | 336 |
 
 
 ## Try it
