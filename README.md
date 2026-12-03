@@ -1,5 +1,7 @@
 # Techanizer
 
+[![CI](https://github.com/IvanWend/techanizer/actions/workflows/ci.yml/badge.svg)](https://github.com/IvanWend/techanizer/actions/workflows/ci.yml)
+
 An applied-AI tech job-market analyst. Techanizer ingests remote technology
 vacancies from four heterogeneous boards — Hacker News *Who Is Hiring*, Remotive,
 Web3.career, and Habr Career — extracts them into structured, searchable records
@@ -63,14 +65,14 @@ flowchart LR
 
 ## Evaluation
 
-Evaluations run against a frozen, byte-identical snapshot of the structured
+Evaluations run against a frozen snapshot of the structured
 corpus (`evals/snapshots/`), so results are reproducible and independent of the
 live board.
 
 | Eval | Metric | Score |
 |---|---|---|
 | Extraction (40 gold-labeled postings) | micro accuracy, exact-match | 87.3% |
-| Grounding audit (12,598 values) | verbatim | 97% |
+| Grounding audit (16,770 values) | verbatim | 99.6% |
 | Agent, canned queries (35 questions × 3 runs) | pass rate | 93% |
 | Agent, text-to-SQL (35 questions × 3 runs) | pass rate | 99% |
 | Retrieval (12 labeled queries, hybrid RRF) | MRR / precision@10 | 100% / 92% |
@@ -83,8 +85,9 @@ The project is live at [techanizer.tech](https://techanizer.tech):
 
 ```bash
 curl https://techanizer.tech/health
+curl https://techanizer.tech/stats
 curl --get 'https://techanizer.tech/ask' \
-  --data-urlencode 'q=What skills are common among senior backend roles?' \
+  --data-urlencode 'q=What are the top 5 skills in the corpus?' \
   --data-urlencode 'lang=en'
 ```
 
@@ -93,7 +96,13 @@ curl --get 'https://techanizer.tech/ask' \
 The same image runs in production on an Aliyun ECS VM behind Caddy TLS: the
 `Dockerfile` (Node build stage + Python runtime) builds one image,
 `compose.prod.yml` runs it with db and caddy, and the `Caddyfile` fronts
-`techanizer.tech` with automatic HTTPS.
+`techanizer.tech` with automatic HTTPS. The corpus stays fresh without manual
+work: ingestion upserts idempotently, a weekly cron on the VM runs
+load → extract → embed, and a rolling 90-day window drops expired postings.
+
+The public endpoint is guarded by a rate limit (30 requests/minute), an
+optional shared API key, and per-question usage
+limits (≤10 model requests, ≤6 tool calls, token caps).
 
 ## MCP access
 
@@ -114,7 +123,7 @@ frontend/                     React/Vite/Tailwind UI
 db/schema/                    re-runnable database migrations
 tests/                        unit, contract, serving, and integration tests
 evals/                        frozen snapshots, gold data, and evaluations
-docs/                         model documentation: card and BPMN diagrams
+docs/                         published report and decisions card
 ```
 
 The installable package and its import name are both `techanizer`.
@@ -123,9 +132,9 @@ The installable package and its import name are both `techanizer`.
 
 - The corpus focuses on remote technology jobs and is biased toward startup,
   Web3, Hacker News, Remotive, and Habr communities.
-- **Salary coverage is low (32%).** Most postings simply do not state pay; the
+- **Salary coverage is low (31%).** Most postings simply do not state pay; the
   agent reports this rather than estimating.
-- **Seniority is unknown for 43% of roles** (HN 61%): the extractor reads stated
+- **Seniority is unknown for 48% of roles** (HN 60%): the extractor reads stated
   levels only and refuses to guess.
 - Currencies are kept in their stated currency and never converted.
 

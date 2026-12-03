@@ -15,8 +15,9 @@ answers cite those quotes inline.
 salary, seniority and skill auditable against the raw posting — a wrong value
 is detectable, not just plausible.
 
-**Outcome.** 97% of 12,598 audited values verbatim; 87.3% micro accuracy
-against 40 hand-labeled gold postings.
+**Outcome.** 99.6% of 16,770 audited values verbatim (0.4% misses: 52 stitched
+descriptions, 22 near-verbatim Habr titles); 87.3% micro accuracy against 40
+hand-labeled gold postings.
 
 ## The eval suite gates every change
 
