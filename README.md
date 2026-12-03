@@ -9,8 +9,8 @@ with verbatim grounding quotes, and answers free-text questions about the corpus
 through a tool-calling agent.
 
 The source is published to read — architecture, models, evals, and the key
-engineering decisions with their measured outcomes
-(`docs/decisions_card.md`). Running it from source is not supported; the app
+engineering decisions are covered in the project report (`docs/report.md`, in
+Russian). Running it from source is not supported; the app
 is live at [techanizer.tech](https://techanizer.tech).
 
 ## Architecture
@@ -123,7 +123,7 @@ frontend/                     React/Vite/Tailwind UI
 db/schema/                    re-runnable database migrations
 tests/                        unit, contract, serving, and integration tests
 evals/                        frozen snapshots, gold data, and evaluations
-docs/                         published report and decisions card
+docs/                         published project report
 ```
 
 The installable package and its import name are both `techanizer`.
