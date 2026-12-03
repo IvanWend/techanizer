@@ -85,7 +85,7 @@ function TraceList({
           )}
           <span>{step.name}</span>
           {step.summary !== null && (
-            <span className="text-[var(--text-faint)]">· {toolSummary(step.summary, t)}</span>
+            <span className="text-[var(--text-faint)]">{toolSummary(step.summary, t)}</span>
           )}
         </li>
       ))}

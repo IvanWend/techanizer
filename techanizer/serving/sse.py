@@ -56,7 +56,7 @@ def summarize_tool_result(name: str, content: object) -> dict[str, object]:
     if name == "role_detail":
         if isinstance(content, dict):
             parts = [p for p in (content.get("company"), content.get("title")) if p]
-            return {"kind": "company", "company": " · ".join(parts) or "posting"}
+            return {"kind": "company", "company": ", ".join(parts) or "posting"}
         return {"kind": "none"}
     if isinstance(content, list):
         return {"kind": "count", "n": len(content)}

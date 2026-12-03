@@ -219,7 +219,7 @@ def test_summarize_tool_result_shapes() -> None:
     # role_detail found: company + title; miss: none. Lists count their rows.
     assert summarize_tool_result("role_detail", {"company": "Acme", "title": "MLOps"}) == {
         "kind": "company",
-        "company": "Acme · MLOps",
+        "company": "Acme, MLOps",
     }
     assert summarize_tool_result("role_detail", None) == {"kind": "none"}
     assert summarize_tool_result("vector_search", [{}, {}]) == {"kind": "count", "n": 2}
