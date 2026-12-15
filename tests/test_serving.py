@@ -17,6 +17,8 @@ from pydantic_ai import (
 )
 from pydantic_ai.exceptions import UsageLimitExceeded
 from pydantic_ai.messages import ToolReturnPart
+from pydantic_ai.models.test import TestModel
+from pydantic_ai.usage import RunUsage
 
 from techanizer.agent.locale import REFUSAL, Lang
 from techanizer.agent.schema import Answer, Payload, Prose, Quote, Table, TableSpec
@@ -207,6 +209,50 @@ def test_stream_answer_logs_step_timings() -> None:
     assert record["usage"]["prose"]["requests"] == 0
 
 
+def test_stream_answer_logs_stage1_spend_on_limit_hit(monkeypatch: pytest.MonkeyPatch) -> None:
+    # Input: a real pydantic-ai agent on the offline TestModel, with the token
+    # cap set below what one request costs. Output: the run raises once the
+    # request is counted, and the error record carries that spend.
+    monkeypatch.setenv("AGENT_TOTAL_TOKENS", "10")
+    stage1 = Agent(TestModel(), output_type=Payload, retries=3, defer_model_check=True)
+    frames = _collect(cast(Any, stage1), _StubProseAgent(), "q")
+    assert len(frames) == 1 and frames[0].startswith("event: error")
+    [record] = _read_log()
+    assert record["status"] == "error"
+    assert "total_tokens_limit" in record["error"]
+    assert record["usage"]["stage1"]["requests"] == 1
+    assert record["usage"]["stage1"]["input_tokens"] > 0
+    # Stage 2 never started, so its counter stays None rather than a zero row.
+    assert record["usage"]["prose"] is None
+    assert [s["event"] for s in record["timing"]["steps"]] == ["error"]
+
+
+def test_stream_answer_logs_prose_spend_across_the_limit_retry() -> None:
+    # Input: a prose model that runs past the output-token cap on both attempts
+    # (13,259 tokens is the real runaway size). Output: the error record counts
+    # both attempts, so the retry's spend is visible in the log.
+    class RunawayProse:
+        async def run(self, _prompt: str, *, usage: RunUsage, **_kwargs: object) -> None:
+            usage.incr(RunUsage(requests=1, output_tokens=13259))
+            raise UsageLimitExceeded(
+                "Exceeded the output_tokens_limit of 10000 (output_tokens=13259)"
+            )
+
+    events: list[object] = [AgentRunResultEvent(result=cast(Any, SimpleNamespace(output=_PAYLOAD)))]
+    _collect(_StubStage1Agent(events), cast(Any, RunawayProse()), "top skills?")
+    [record] = _read_log()
+    assert record["status"] == "error"
+    assert "output_tokens_limit" in record["error"]
+    assert record["usage"]["stage1"]["requests"] == 0
+    assert record["usage"]["prose"] == {
+        "requests": 2,
+        "input_tokens": 0,
+        "output_tokens": 26518,
+        "details": {},
+    }
+    assert [s["event"] for s in record["timing"]["steps"]] == ["prose", "error"]
+
+
 def test_stream_answer_emits_error_frame() -> None:
     stub = _StubStage1Agent([], exc=RuntimeError("boom"))
     assert _collect(stub, _StubProseAgent(), "q") == ['event: error\ndata: {"message": "boom"}\n\n']
@@ -322,6 +368,48 @@ def test_stats_is_public(monkeypatch: pytest.MonkeyPatch) -> None:
         response = client.get("/stats")
     assert response.status_code == 200
     assert response.json() == expected
+
+
+@pytest.mark.parametrize(
+    ("mode", "expected"),
+    [
+        # The live VM setting: the guarded free-SELECT tool set.
+        ("text", True),
+        ("canned", False),
+        # Unset keeps canned the default.
+        (None, False),
+        # The match is exact: a case variant falls back to canned.
+        ("TEXT", False),
+    ],
+)
+def test_agent_sql_mode_selects_the_stage1_tool_set(
+    mode: str | None, expected: bool, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Input: one /ask request under each AGENT_SQL_MODE value. Output: the flag
+    # build_agent receives. The model, the DB and the stream are stubbed, so
+    # the suite stays offline; the env is read per request, not at import.
+    if mode is None:
+        monkeypatch.delenv("AGENT_SQL_MODE", raising=False)
+    else:
+        monkeypatch.setenv("AGENT_SQL_MODE", mode)
+    seen: list[bool] = []
+    monkeypatch.setattr(
+        "techanizer.serving.app.build_agent",
+        lambda *, conn, text_sql: seen.append(text_sql),
+    )
+    monkeypatch.setattr("techanizer.serving.app.build_prose_agent", lambda *, lang: None)
+    monkeypatch.setattr(
+        "techanizer.serving.app._connect", lambda: SimpleNamespace(close=lambda: None)
+    )
+
+    async def _stub_stream(*_args: object, **_kwargs: object) -> AsyncIterator[str]:
+        yield sse_event("answer", {})
+
+    monkeypatch.setattr("techanizer.serving.app.stream_answer", _stub_stream)
+    with TestClient(create_app(api_key=ApiKey(None))) as client:
+        response = client.post("/ask", json={"question": "top skills?"})
+    assert response.status_code == 200
+    assert seen == [expected]
 
 
 def test_ask_requires_query() -> None:
