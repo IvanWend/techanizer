@@ -31,6 +31,27 @@ def test_log_ask_appends_jsonl(tmp_path, monkeypatch):
     assert all({"ts", "question", "lang"} <= set(r) for r in rows)
 
 
+def test_log_ask_timing_and_usage_are_opt_in(tmp_path, monkeypatch):
+    # Input: timing and usage passed on one record, omitted on the next.
+    # Output: both ride the line when given; without them the line is
+    # byte-stable with the pre-timing shape.
+    path = tmp_path / "ask.jsonl"
+    monkeypatch.setenv("QUERY_LOG_PATH", str(path))
+    log_ask(
+        "top skills?",
+        "en",
+        [{"name": "sql", "args": {"query": "SELECT 1"}}],
+        "answered",
+        timing={"total_ms": 7600, "steps": [{"ms": 3100, "event": "tool_call:sql"}]},
+        usage={"stage1": {"requests": 2, "output_tokens": 180}, "prose": None},
+    )
+    log_ask("q", "en", [], "refused", refused=True)
+    rows = _read(path)
+    assert rows[0]["timing"]["steps"][0]["ms"] == 3100
+    assert rows[0]["usage"]["stage1"]["requests"] == 2
+    assert "timing" not in rows[1] and "usage" not in rows[1]
+
+
 def test_log_ask_truncates_long_error_text(tmp_path, monkeypatch):
     # A verbose exception must not bloat the JSONL line.
     path = tmp_path / "ask.jsonl"

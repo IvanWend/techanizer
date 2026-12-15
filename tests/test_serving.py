@@ -113,6 +113,7 @@ class _StubStage1Agent:
         *,
         model_settings: object | None = None,
         usage_limits: object | None = None,
+        usage: object | None = None,
     ) -> _StubEvents:
         return self._events
 
@@ -128,6 +129,7 @@ class _StubProseAgent:
         *,
         model_settings: object | None = None,
         usage_limits: object | None = None,
+        usage: object | None = None,
     ) -> SimpleNamespace:
         return SimpleNamespace(output=self._prose)
 
@@ -181,6 +183,28 @@ def test_stream_answer_maps_events_to_frames() -> None:
     assert frames[1] == 'event: status\ndata: {"phase": "prose"}\n\n'
     # The answer frame is the assembled contract (prose filled, labels attached).
     assert _frame_data(frames[2]) == _EXPECTED_ANSWER.model_dump(mode="json")
+
+
+def test_stream_answer_logs_step_timings() -> None:
+    # Input: one tool call, then the prose stage. Output: every step stamped
+    # with its ms from arrival, in order, ending in the exit event; both usage
+    # counters ride the line (zero here — the stubs never touch them).
+    events = [
+        FunctionToolCallEvent(
+            part=cast(Any, SimpleNamespace(tool_name="sql_query", args={"query": "skill"})),
+            args_valid=True,
+        ),
+        AgentRunResultEvent(result=cast(Any, SimpleNamespace(output=_PAYLOAD))),
+    ]
+    _collect(_StubStage1Agent(events), _StubProseAgent(), "top skills?")
+    [record] = _read_log()
+    steps = record["timing"]["steps"]
+    assert [s["event"] for s in steps] == ["tool_call:sql_query", "prose", "answer"]
+    # Monotonic: a later step never stamps earlier than the one before it.
+    assert [s["ms"] for s in steps] == sorted(s["ms"] for s in steps)
+    assert record["timing"]["total_ms"] >= steps[-1]["ms"]
+    assert record["usage"]["stage1"]["requests"] == 0
+    assert record["usage"]["prose"]["requests"] == 0
 
 
 def test_stream_answer_emits_error_frame() -> None:

@@ -1,5 +1,7 @@
 import json
+import time
 from collections.abc import AsyncIterator
+from typing import Any
 
 from pydantic_ai import (
     Agent,
@@ -10,6 +12,7 @@ from pydantic_ai import (
 from pydantic_ai.exceptions import UsageLimitExceeded
 from pydantic_ai.messages import ToolReturnPart
 from pydantic_ai.tool_manager import ToolManager
+from pydantic_ai.usage import RunUsage
 
 from techanizer.agent.limits import model_settings, usage_limits
 from techanizer.agent.locale import Lang
@@ -63,6 +66,21 @@ def summarize_tool_result(name: str, content: object) -> dict[str, object]:
     return {"kind": "none"}
 
 
+def _usage(usage: RunUsage | None) -> dict[str, object] | None:
+    # Cumulative over the run, not per request: pydantic-ai 2.24 ships no
+    # per-request usage on its events. `details` carries the provider's extras
+    # (reasoning tokens), which is what tells a slow request's thinking from
+    # its output.
+    if usage is None:
+        return None
+    return {
+        "requests": usage.requests,
+        "input_tokens": usage.input_tokens,
+        "output_tokens": usage.output_tokens,
+        "details": usage.details,
+    }
+
+
 async def stream_answer(
     stage1_agent: Agent[None, Payload],
     prose_agent: Agent[None, Prose],
@@ -71,8 +89,34 @@ async def stream_answer(
     conn=None,
 ) -> AsyncIterator[str]:
     # Query log: tool calls collected in order, one record per exit — the real
-    # traffic the agent eval will grow from (see docs/PLAN.md Then-1b).
+    # traffic the agent eval will grow from (see docs/PLAN.md Then-1b). Each
+    # event also stamps its ms from arrival, so a slow answer names the step.
     calls: list[dict[str, object]] = []
+    steps: list[dict[str, object]] = []
+    t0 = time.monotonic()
+    # Caller-owned counters the runs fill in, so a limit hit mid-run still
+    # logs what was spent.
+    stage1_usage = RunUsage()
+    prose_usage = RunUsage()
+    prose_started = False
+
+    def mark(event: str) -> None:
+        steps.append({"ms": round((time.monotonic() - t0) * 1000), "event": event})
+
+    def log(status: str, **extra: Any) -> None:
+        log_ask(
+            question,
+            lang,
+            calls,
+            status,
+            timing={"total_ms": round((time.monotonic() - t0) * 1000), "steps": steps},
+            usage={
+                "stage1": _usage(stage1_usage),
+                "prose": _usage(prose_usage) if prose_started else None,
+            },
+            **extra,
+        )
+
     with ToolManager.parallel_execution_mode("sequential"):
         async with stage1_agent:
             try:
@@ -80,18 +124,21 @@ async def stream_answer(
                     question,
                     model_settings=model_settings(),
                     usage_limits=usage_limits(),
+                    usage=stage1_usage,
                 ) as events:
                     async for ev in events:
                         if isinstance(ev, FunctionToolCallEvent):
                             # Name only: the UI maps it to a one-line status
                             # phrase — the tool's output is never shipped.
                             calls.append({"name": ev.part.tool_name, "args": ev.part.args})
+                            mark(f"tool_call:{ev.part.tool_name}")
                             yield sse_event("tool_call", {"name": ev.part.tool_name})
                         elif isinstance(ev, FunctionToolResultEvent) and isinstance(
                             ev.part, ToolReturnPart
                         ):
                             # The result summary lets the UI show "what just
                             # happened" next to each tool call, not just its name.
+                            mark(f"tool_result:{ev.part.tool_name}")
                             yield sse_event(
                                 "tool_result",
                                 {
@@ -104,24 +151,29 @@ async def stream_answer(
                         elif isinstance(ev, AgentRunResultEvent):
                             payload = ev.result.output
                             if payload is None:
-                                log_ask(
-                                    question, lang, calls, "error", error="no output from stage 1"
-                                )
+                                mark("error")
+                                log("error", error="no output from stage 1")
                                 yield sse_event("error", {"message": "no output"})
                                 return
                             if payload.refused:
                                 # No stage-2 prose for a refusal: the message is
                                 # code-owned and localized, nothing to compose.
-                                log_ask(question, lang, calls, "refused", refused=True)
+                                mark("refused")
+                                log("refused", refused=True)
                                 yield sse_event(
                                     "answer", refusal_answer(lang).model_dump(mode="json")
                                 )
                                 return
                             # Stage 2 is a silent multi-second call otherwise —
                             # tell the UI the tools are done and prose is writing.
+                            mark("prose")
+                            prose_started = True
                             yield sse_event("status", {"phase": "prose"})
                             prose = await run_prose(
-                                payload, prose_agent, default_stage2_model(lang)
+                                payload,
+                                prose_agent,
+                                default_stage2_model(lang),
+                                usage=prose_usage,
                             )
                             # Attach posting links after stage 2, collapse
                             # same-role quotes and renumber the citations
@@ -132,18 +184,14 @@ async def stream_answer(
                             answer = assemble(payload, prose, lang)
                             # Log before yielding: a client disconnect mid-frame
                             # must not lose the record.
-                            log_ask(question, lang, calls, "answered")
+                            mark("answer")
+                            log("answered")
                             yield sse_event("answer", answer.model_dump(mode="json"))
             except Exception as e:
                 # The error text rides the log, not the frame: the UI stays
                 # sanitized, ask.jsonl keeps the class + message so a failure
                 # like the rare usage-limit hit is diagnosable after the fact.
-                log_ask(
-                    question,
-                    lang,
-                    calls,
-                    "error",
-                    error=f"{type(e).__name__}: {log_error_detail(e)}",
-                )
+                mark("error")
+                log("error", error=f"{type(e).__name__}: {log_error_detail(e)}")
                 yield sse_event("error", {"message": error_message(e)})
                 return

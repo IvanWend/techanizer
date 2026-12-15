@@ -12,6 +12,7 @@ from pydantic_ai.exceptions import UsageLimitExceeded
 from pydantic_ai.messages import ToolCallPart
 from pydantic_ai.settings import ModelSettings
 from pydantic_ai.tool_manager import ToolManager
+from pydantic_ai.usage import RunUsage
 
 from techanizer.agent.limits import model_settings, usage_limits
 from techanizer.agent.locale import REFUSAL, TABLE_LABELS, Lang, fill_placeholders
@@ -94,7 +95,13 @@ async def ask(agent: Agent[None, Payload], question: str) -> AgentRunResult[Payl
         )
 
 
-async def run_prose(payload: Payload, prose_agent: Agent[None, Prose], model: str) -> Prose:
+async def run_prose(
+    payload: Payload,
+    prose_agent: Agent[None, Prose],
+    model: str,
+    usage: RunUsage | None = None,
+) -> Prose:
+    # `usage` is a caller-owned counter the run fills in, for the query log.
     prompt = json.dumps(payload.model_dump(mode="json"), ensure_ascii=False)
     result: AgentRunResult[Prose] | None = None
     for attempt in (1, 2):
@@ -103,6 +110,7 @@ async def run_prose(payload: Payload, prose_agent: Agent[None, Prose], model: st
                 prompt,
                 model_settings=prose_model_settings(model),
                 usage_limits=usage_limits(),
+                usage=usage,
             )
             break
         except UsageLimitExceeded as exc:

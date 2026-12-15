@@ -17,19 +17,23 @@ def log_ask(
     *,
     refused: bool = False,
     error: str | None = None,
+    timing: dict[str, Any] | None = None,
+    usage: dict[str, Any] | None = None,
 ) -> None:
     """Persist one /ask interaction as a JSONL line; never raises.
 
     Input: the question and locale, the tool calls the agent made (name + args,
     in order), the outcome — "answered", "refused" or "error" — and, on error,
     the exception class + message so a failure is diagnosable from the log
-    alone (the SSE error frame ships only a sanitized message).
+    alone (the SSE error frame ships only a sanitized message). `timing` (ms
+    per step) and `usage` (cumulative token counts) are opt-in, from
+    stream_answer.
     Logic: append one JSON line to QUERY_LOG_PATH (default logs/ask.jsonl),
     creating parent dirs. Best-effort: a log write must never fail an answer,
     so every error is swallowed.
     Output: None.
     """
-    record = {
+    record: dict[str, Any] = {
         "ts": datetime.now(UTC).isoformat(),
         "question": question,
         "lang": lang,
@@ -40,6 +44,10 @@ def log_ask(
     if error is not None:
         # Truncated so a verbose exception can't bloat the JSONL line.
         record["error"] = error[:500]
+    if timing is not None:
+        record["timing"] = timing
+    if usage is not None:
+        record["usage"] = usage
     try:
         path = Path(os.environ.get("QUERY_LOG_PATH") or DEFAULT_PATH)
         path.parent.mkdir(parents=True, exist_ok=True)
