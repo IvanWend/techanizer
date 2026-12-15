@@ -8,9 +8,7 @@ Web3.career, and Habr Career — extracts them into structured, searchable recor
 with verbatim grounding quotes, and answers free-text questions about the corpus
 through a tool-calling agent.
 
-The source is published to read — architecture, models, evals, and the key
-engineering decisions are covered in the project report (`docs/report.md`, in
-Russian). Running it from source is not supported; the app
+The source is published to read. Running it from source is not supported; the app
 is live at [techanizer.tech](https://techanizer.tech).
 
 ## Architecture
